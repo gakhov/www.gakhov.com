@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>A Simple Way to Find Turning points for a Trajectory with Python · Andrii Gakhov</title>
+  <meta name="description" content="Using Ramer-Douglas-Peucker algorithm (or RDP) that provides piecewise approximations, construct an approximated trajectory and find &quot;valuable&quot; turning points.">
+  <meta name="author" content="Andrii Gakhov">
+  <link rel="canonical" href="https://gakhov.com/engineering/articles/find-turning-points-for-a-trajectory-in-python/">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="A Simple Way to Find Turning points for a Trajectory with Python">
+  <meta property="og:description" content="Using Ramer-Douglas-Peucker algorithm (or RDP) that provides piecewise approximations, construct an approximated trajectory and find &quot;valuable&quot; turning points.">
+  <meta property="og:url" content="https://gakhov.com/engineering/articles/find-turning-points-for-a-trajectory-in-python/">
+  <meta property="og:image" content="https://gakhov.com/assets/images/gakhov.jpg">
+  <link rel="icon" href="/favicon.ico" sizes="any">
+  <link rel="apple-touch-icon" href="/assets/images/apple-touch-icon.png">
+  <link rel="stylesheet" href="/assets/css/gakhov.css?v=fca5655e">
+  <link rel="stylesheet" href="/assets/css/site.css?v=fca5655e">
+</head>
+<body>
+  <header class="site-header">
+    <a class="brand" href="/">Andrii Gakhov</a>
+    <nav class="nav" aria-label="Sections"><a href="/author/">Author</a><a href="/academic/">Academic</a><a href="/engineering/" aria-current="page">Engineering</a></nav>
+  </header>
+  <main>
+    <header class="article-head">
+      <p class="kicker"><a href="/engineering/articles/">Articles</a> · before 2018</p>
+      <h1>A Simple Way to Find Turning points for a Trajectory with Python</h1>
+      <p class="summary">Using Ramer-Douglas-Peucker algorithm (or RDP) that provides piecewise approximations, construct an approximated trajectory and find &quot;valuable&quot; turning points.</p>
+    </header>
+    <p class="archived">Archived article, first published before 2018. Kept as it was written; some tools and
+    versions have moved on since.</p>
+    <article class="prose">
+<p>A <strong><a href="https://en.wikipedia.org/wiki/Trajectory">trajectory</a></strong> is the path that a moving object follows through space as a function of time. Usually, we work with its discrete representation by calculating space positions with some interval.</p>
+<p>For simplicity, let's consider only 2-dimensional space and ignore possible changes in Z coordinate. Therefore, our trajectory is a time series of data points (x, y) that represent position on a plane XY and have been calculated with some time interval.</p>
+<figure>
+<img src="/assets/articles/trajectory-analysis-with-python/trajectory-analysis-01.png" alt="Plot of a sample trajectory (path) on the XY plane" loading="lazy" width="390">
+</figure>
+<p>A <strong>turning point</strong> is just a changes in direction. Such points are valuable features for the trajectory analysis because they can define trajectories in a space (imaging you want to explain a path to someone, then you usually describe it in such turning points: <em>"turn left, go 20 meters and turn right, go straight until you reach Starbucks, then turn right again."</em>).</p>
+<p>It's quite easy to find such turning points for humans on a plot, but a bit more tricky to do that automatically. A human brain can also quite fast detect valuable turning points when change in direction is significant (e.g. turning to another street in contrast to changing just a traffic lane).</p>
+<p>In order to let machine make such analysis we need build a simple approximation to our trajectory curve where we can highlight such fractures. The best choice for this is <a href="https://en.wikipedia.org/wiki/Ramer%E2%80%93Douglas%E2%80%93Peucker_algorithm" title="Ramer–Douglas–Peucker algorithm">Ramer-Douglas-Peucker algorithm</a> (or RDP) that gives us a piecewise approximation to our trajectory curve where every fracture could be treated as a turning point.</p>
+<figure>
+<img src="/assets/articles/trajectory-analysis-with-python/trajectory-analysis-03.png" alt="Original trajectory and its simplified version produced by the RDP algorithm" loading="lazy" width="390">
+</figure>
+<p>Trajectory can have many small noisy turns (e.g. due to calculation errors or just by representing a traffic lane change). Same as our brain do that, we want machine to filter them out too. As one of ways to do so, we can consider as a "valuable" only such significant turn whose angle is bigger than some minimal value (for instance, we have selected <math><mfrac><mrow><mi>π</mi></mrow><mrow><mn>5</mn></mrow></mfrac></math>, but you might find another value for your use case and data).</p>
+<figure>
+<img src="/assets/articles/trajectory-analysis-with-python/trajectory-analysis-04.png" alt="Simplified trajectory with the valuable turning points highlighted" loading="lazy" width="390">
+</figure>
+<p>In the code below we use <a href="https://pypi.python.org/pypi/rdp">rpd 0.6</a> - pure Python implementation of the Ramer-Douglas-Peucker algorithm, and build simplified (or approximated) trajectory and compare it to the original curve.</p>
+<figure>
+<figcaption>find_turning_points.py</figcaption>
+<pre><code class="language-python">from rdp import rdp
+
+def angle(directions):
+    """Return the angle between vectors
+    """
+    vec2 = directions[1:]
+    vec1 = directions[:-1]
+
+    norm1 = np.sqrt((vec1 ** 2).sum(axis=1))
+    norm2 = np.sqrt((vec2 ** 2).sum(axis=1))
+    cos = (vec1 * vec2).sum(axis=1) / (norm1 * norm2)
+    return np.arccos(cos)
+
+
+# Build simplified (approximated) trajectory
+# using RDP algorithm.
+simplified_trajectory = rdp(trajectory, epsilon=200)
+sx, sy = simplified_trajectory.T
+
+# Visualize trajectory and its simplified version.
+fig = plt.figure()
+ax = fig.add_subplot(111)
+ax.plot(x, y, 'r--', label='trajectory')
+ax.plot(sx, sy, 'b-', label='simplified trajectory')
+ax.set_xlabel("X")
+ax.set_ylabel("Y")
+ax.legend(loc='best')
+
+# Define a minimum angle to treat change in direction
+# as significant (valuable turning point).
+min_angle = np.pi / 5.0
+
+# Compute the direction vectors on the simplified_trajectory.
+directions = np.diff(simplified_trajectory, axis=0)
+theta = angle(directions)
+
+# Select the index of the points with the greatest theta.
+# Large theta is associated with greatest change in direction.
+idx = np.where(theta &gt; min_angle)[0] + 1
+
+# Visualize valuable turning points on the simplified trjectory.
+fig = plt.figure()
+ax = fig.add_subplot(111)
+ax.plot(sx, sy, 'gx-', label='simplified trajectory')
+ax.plot(sx[idx], sy[idx], 'ro', markersize = 7, label='turning points')
+ax.set_xlabel("X")
+ax.set_ylabel("Y")
+ax.legend(loc='best')</code></pre>
+</figure>
+<h2>Read More</h2>
+<ol>
+  <li><em><a href="https://en.wikipedia.org/wiki/Ramer%E2%80%93Douglas%E2%80%93Peucker_algorithm">Ramer-Douglas-Peucker algorithm (RDP)</a> is an algorithm for reducing the number of points in a curve that is approximated by a series of points.</em></li>
+</ol>
+
+    </article>
+  </main>
+  <footer class="site-footer">
+    <div>
+      <p><b>Andrii Gakhov</b>, Ph.D. · Berlin</p>
+      <p class="social"><a href="https://github.com/gakhov">GitHub</a><a href="https://www.linkedin.com/in/gakhov">LinkedIn</a><a href="https://x.com/gakhov">X</a><a href="https://www.slideshare.net/gakhov">SlideShare</a><a href="https://amazon.com/author/gakhov">Amazon author page</a></p>
+    </div>
+    <div>
+      <p><b>Impressum</b>: Andrii Gakhov · Eintrachtstr. 1 · 13187 Berlin</p>
+      <p><b>Privacy</b>: this site sets no cookies and loads no third-party content.</p>
+      <p>© 2014–2026 Andrii Gakhov</p>
+    </div>
+  </footer>
+</body>
+</html>

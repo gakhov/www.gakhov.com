@@ -1,0 +1,3 @@
+/* gakhov.com: the site's accent colour (everything else is in gakhov.css, shared with the book sites). */
+:root { --accent: #9b2c2c; }
+@media (prefers-color-scheme: dark) { :root { --accent: #e58a7f; --accent-ink: #1b1110; } }

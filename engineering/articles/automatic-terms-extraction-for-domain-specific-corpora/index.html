@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>An automatic terms extraction for Domain-specific corpora · Andrii Gakhov</title>
+  <meta name="description" content="Using simple frequency-based methods, such as Domain Specificity method and Domain-Specific TF-IDF, it is possible to automatically extract and score terms for given domain-specific corpus. In this article, we will use Python and its ecosystem to illustrate such methods in action.">
+  <meta name="author" content="Andrii Gakhov">
+  <link rel="canonical" href="https://gakhov.com/engineering/articles/automatic-terms-extraction-for-domain-specific-corpora/">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="An automatic terms extraction for Domain-specific corpora">
+  <meta property="og:description" content="Using simple frequency-based methods, such as Domain Specificity method and Domain-Specific TF-IDF, it is possible to automatically extract and score terms for given domain-specific corpus. In this article, we will use Python and its ecosystem to illustrate such methods in action.">
+  <meta property="og:url" content="https://gakhov.com/engineering/articles/automatic-terms-extraction-for-domain-specific-corpora/">
+  <meta property="og:image" content="https://gakhov.com/assets/images/gakhov.jpg">
+  <link rel="icon" href="/favicon.ico" sizes="any">
+  <link rel="apple-touch-icon" href="/assets/images/apple-touch-icon.png">
+  <link rel="stylesheet" href="/assets/css/gakhov.css?v=fca5655e">
+  <link rel="stylesheet" href="/assets/css/site.css?v=fca5655e">
+</head>
+<body>
+  <header class="site-header">
+    <a class="brand" href="/">Andrii Gakhov</a>
+    <nav class="nav" aria-label="Sections"><a href="/author/">Author</a><a href="/academic/">Academic</a><a href="/engineering/" aria-current="page">Engineering</a></nav>
+  </header>
+  <main>
+    <header class="article-head">
+      <p class="kicker"><a href="/engineering/articles/">Articles</a> · before 2018</p>
+      <h1>An automatic terms extraction for Domain-specific corpora</h1>
+      <p class="summary">Using simple frequency-based methods, such as Domain Specificity method and Domain-Specific TF-IDF, it is possible to automatically extract and score terms for given domain-specific corpus. In this article, we will use Python and its ecosystem to illustrate such methods in action.</p>
+    </header>
+    <p class="archived">Archived article, first published before 2018. Kept as it was written; some tools and
+    versions have moved on since.</p>
+    <article class="prose">
+<p>Let's start with the definition of domain-specific terms. If a term occurs relatively more frequently in a domain-specific text than in a non-domain text, the term is regarded as <strong>domain-specific</strong>. The goal of domain-specific terms extraction is to automatically extract such terms from given corpora.</p>
+<h2>An introduction to the text preprocessing</h2>
+<p>Usually texts from the corpora can't be used without additional preparation steps required by the specific task we want to perform on. Let's briefly go through such steps.</p>
+<h3>Tokenization</h3>
+<p>Tokenization is the process of splitting a text into individual words, sequences of words (n-grams), symbols, or other meaningful elements called <code>tokens</code>. However, it is sometimes difficult to define what is meant by a "word" and it could even vary for different problems. Tokenization is also a language-specific problem and, for instance, in most cases approach for English won't work for Chinese and vice versa.</p>
+<p>There are many ways to tokenize a text. For instance, we can just split text by punctuation or whitespace characters (e.g. space, line break, etc.)</p>
+<pre><code class="language-python">from nltk import word_tokenize
+
+text = word_tokenize("This is an example.")
+print text
+
+['This', 'is', 'an', 'example', '.']</code></pre>
+<h3>Part-of-speech tagging</h3>
+<p>Part-of-speech tagging (or POS tagging) is a process of assigning parts-of-speech to words. It is harder than just having a list of words and their parts of speech, because some words can represent more than one part of speech at different times, and because some parts of speech are complex or unspoken.</p>
+<p>Why POS tagging is important for us? Because we want to select cadidates for our domain-specific terms based on POS patterns in n-grams or just by keeping nouns only.</p>
+<p>There are some popular POS taggers for English language you might be interested in checking out:</p>
+<ul>
+  <li><a href="https://nlp.stanford.edu/software/tagger.shtml">Stanford Log-linear Part-Of-Speech Tagger</a></li>
+  <li><a href="https://www.nltk.org/book/ch05.html">NLTK</a></li>
+</ul>
+<pre><code class="language-python">from nltk import pos_tag, word_tokenize
+
+text = word_tokenize("This is an example.")
+print pos_tag(text)
+
+[('This', 'DT'), ('is', 'VBZ'), ('an', 'DT'), ('example', 'NN'), ('.', '.')]</code></pre>
+<h3>Stemming and Lemmatization</h3>
+<p><strong>Stemming</strong> is a process that chops off the ends of words in the hope of achieving this goal correctly most of the time, and often includes the removal of derivational affixes. A more complex approach to the problem of determining a stem of a word is <strong>lemmatization</strong>. It tries to do things right and uses a vocabulary, performs morphological analysis and applies different normalization rules for each part of speech. The canonical form returned by the lemmatization process is known as <code>lemma</code>.</p>
+<p>The most common algorithm for stemming English is <em>The Porter Stemming Algorithm</em> by <strong>Martin Porter</strong> (1980). You can find many implementations of this algorithm as well as other approaches based on stochastic algorithm, n-grams, and so on.</p>
+<pre><code class="language-python">from nltk.stem import WordNetLemmatizer
+
+lemmatizer = WordNetLemmatizer()
+print lemmatizer.lemmatize("corpora")
+# corpus</code></pre>
+<h3>Word normalization</h3>
+<p>Word normalization is performed to aggregate all different expressions for a same concept. In speech transcripts, many words are used in several different variations such as inflections, abbreviations, and alternative spellings (e.g., UK and US spellings). To get good result it make sense to identify all such variations of a word and aggregate them into a canonical form.</p>
+<h3>Other</h3>
+<p>There are many others steps of preprocessing that are not mentioned in this article. If you are interested in more details, check <a href="https://de.dariah.eu/tatom/preprocessing.html">Preprocessing</a> section from <em>Text Analysis with Topic Models for the Humanities and Social Sciences</em> tutorial by <strong>Allen Riddell</strong>.</p>
+<h2>Our pipeline</h2>
+<p>In this example we use <a href="https://kdd.ics.uci.edu/databases/reuters21578/reuters21578.html">Reuters-21578 Text Categorization Collection</a> - collection of documents that appeared on Reuters newswire in 1987. 10,788 news documents were assembled and indexed with 90 categories. You can use such collection directly from NLTK that provides already tokenized documents and able to filter by category.</p>
+<p>The <strong>foreground corpus</strong> (<math><mi>fg</mi></math>, domain-specific corpus) we build from documents indexed with categories <code>money-fx</code> and <code>money-supply</code>, so our domain is expected to be finance-related. All other documents we use as our <strong>background corpus</strong> (<math><mi>bg</mi></math>, general corpus without any domain specificity). There are 883 documents in the foreground corpus, and 9905 documents in the background corpus.</p>
+<aside>
+  <p>Preparing a good foreground and background copora is not a trivial problem and there are many requirements and rules how to do so. But this is beyond the scope of this article.</p>
+</aside>
+<pre><code class="language-python">from nltk.corpus import reuters
+
+fg_files = reuters.fileids(["money-fx", "money-supply"])
+bg_files = filter(lambda file_id: file_id not in fg_files, reuters.fileids())
+
+fgbg_files = fg_files + bg_files
+fgbg_labels = [1]* len(fg_files) + [0] * len(bg_files)</code></pre>
+<p>Our preprocessing will contain tokenization (done by NLTK implicitly), part-of-speech tagging and lemmatization of each word:</p>
+<pre><code class="language-python">import itertools
+import nltk.tag
+from nltk.tag.perceptron import PerceptronTagger
+from nltk.stem import WordNetLemmatizer
+
+tagger = PerceptronTagger()
+lemmatizer = WordNetLemmatizer()
+
+def preprocess(file_id):
+    """Get text from file_id and perform basic preprocessing steps."""
+    bag_of_words = reuters.words(file_id)
+    tagged = nltk.tag._pos_tag(bag_of_words, None, tagger)
+
+    # calculate bigrams, unigrams and trigrams,
+    # and unify the form by join words with "~"
+    unigrams = map(lambda (w, t): (lemmatizer.lemmatize(w.lower()), w, t), tagged)
+    bigrams = map(
+        lambda token: ("~".join(tt[0] for tt in token), "~".join(tt[1] for tt in token), "~".join(tt[2] for tt in token)),
+        zip(unigrams, unigrams[1:]))
+    trigrams = map(
+        lambda token: ("~".join(tt[0] for tt in token), "~".join(tt[1] for tt in token), "~".join(tt[2] for tt in token)),
+        zip(unigrams, unigrams[1:], unigrams[2:]))
+
+    # keep n-grams that fit the pattern
+    filtered = filter(is_good_unigram, unigrams) + filter(is_good_bigram, bigrams) + filter(is_good_trigram, trigrams)
+    return filtered
+
+fgbg = map(preprocess, fgbg_files)
+
+print fgbg[1]
+[(u'money', u'MONEY', 'NNP'),
+ (u'market', u'MARKET', 'NNP'),
+ (u'deficit', u'DEFICIT', 'NNP'),
+ ...
+ (u'money~market', u'MONEY~MARKET', 'NNP~NNP'),
+ (u'market~deficit', u'MARKET~DEFICIT', 'NNP~NNP'),
+ (u'deficit~forecast', u'DEFICIT~FORECAST', 'NNP~NNP'),
+ (u'forecast~at', u'FORECAST~AT', 'NNP~NNP'),
+ (u'250~mln', u'250~MLN', 'CD~NNP'),
+ ...
+]</code></pre>
+<aside>
+  <p>Please note that NLTK is not well-optimized library and doesn't fit for production use in many cases. For instance, if you use <code>nltk.pos_tag</code> function directly, it will load POS tagger from the disk on every call (that will cost you about 15 sec). To avoid that, we need to bypass the main method and call the private one directly.</p>
+</aside>
+<p>Now it's time to define that kind of tokens we are interesting in. Let's consider unigrams, bigrams and trigrams that satisfy the following criteria:</p>
+<ul>
+  <li><strong>unigrams</strong>
+    <ul>
+      <li>noun with lemma 3 characters or more (<code>&lt;NN*&gt;</code>)</li>
+    </ul>
+  </li>
+  <li><strong>bigrams</strong>
+    <ul>
+      <li>a number followed by a noun (<code>&lt;CD&gt;&lt;NN*&gt;</code>, e.g. <em>6.1 billions</em>)</li>
+      <li>a noun followed by a noun (<code>&lt;NN*&gt;&lt;NN*&gt;</code>, e.g. <em>milk chocolate</em>)</li>
+      <li>an adjective followed by a noun (<code>&lt;JJ&gt;&lt;NN*&gt;&gt;</code>, e.g. <em>beautiful flowers</em>)</li>
+    </ul>
+  </li>
+  <li><strong>trigrams</strong>
+    <ul>
+      <li>3 consequative nouns (<code>&lt;NN*&gt;&lt;NN*&gt;&lt;NN*&gt;</code>)</li>
+      <li>an adjective followed by 2 nouns (<code>&lt;JJ&gt;&lt;NN*&gt;&lt;NN*&gt;</code>, e.g. <em>white motor yacht</em>)</li>
+      <li>2 adjectives followed by a noun (<code>&lt;JJ&gt;&lt;JJ&gt;&lt;NN*&gt;</code>, e.g. <em>big old house</em>)</li>
+      <li>a noun followed by preposition conjunction followed by a noun (<code>&lt;NN*&gt;&lt;IN&gt;&lt;NN*&gt;</code>, e.g. <em>quality of service</em>)</li>
+    </ul>
+  </li>
+</ul>
+<pre><code class="language-python">def is_good_unigram(unigram):
+    """Check if the provided unigram satisfy the criteria."""
+    lemma, word, tag = unigram
+
+    if not tag.startswith("NN"):
+        return False
+    if len(lemma) &lt; 3:
+        return False
+    return True
+
+def is_good_bigram(bigram):
+    """Check if the provided bigram satisfy the criteria."""
+    tags = bigram[2].split("~")
+
+    if tags[0] == "CD" and tags[1].startswith("NN"):
+        return True
+
+    if tags[0].startswith("NN") and tags[1].startswith("NN"):
+        return True
+
+    if tags[0].startswith("JJ") and tags[1].startswith("NN"):
+        return True
+
+    return False
+
+def is_good_trigram(trigram):
+    """Check if the provided trigram satisfy the criteria."""
+    tags = trigram[2].split("~")
+
+    if tags[0].startswith("NN") and tags[1].startswith("NN") and tags[2].startswith("NN"):
+        return True
+
+    if tags[0] == "JJ" and tags[1].startswith("NN") and tags[2].startswith("NN"):
+        return True
+
+    if tags[0] == "JJ" and tags[1] == "JJ" and tags[2].startswith("NN"):
+        return True
+
+    if tags[0].startswith("NN") and tags[1] == "IN" and tags[2].startswith("NN"):
+        return True
+
+    return False</code></pre>
+<p>After preprocessing step we have all our tokens in the form <code>(lemma, word, tag)</code>. We will perform estimations on lemmas only, so we build a dictionary to convert back from lemmas to the words. (Many word forms can have same lemma and for analysis we don't want to distinguish between them, but for output it might be interesting which form appeared in the text)</p>
+<pre><code class="language-python">import numpy as np
+from collections import defaultdict, Counter
+from operator import itemgetter
+
+lemma_reverse = defaultdict(Counter)
+
+for tokens in fgbg:
+    for lemma, word, pos in tokens:
+        lemma_reverse[lemma][word] += 1
+
+
+fgbg_lemmas = map(lambda tokens: map(itemgetter(0), tokens), fgbg)
+fgbg_labels = np.asarray(fgbg_labels)</code></pre>
+<p>Our methods are based on frequency analysis on the tokens in the corpus, so we need to calculate tokens appearance in the document and convert list of document to the matrix of counts. In the code snippet below I use <code>CountVectorizer</code> from popular python library scikit-learn, but it's straightforward to do that in pure Python as well.</p>
+<pre><code class="language-python">from sklearn.feature_extraction.text import CountVectorizer
+
+vectorizer_binary = CountVectorizer(binary=True, preprocessor=lambda t: t, tokenizer=lambda t: t)
+counts_binary = vectorizer_binary.fit_transform(fgbg_lemmas)
+feature_names = vectorizer_binary.get_feature_names()
+
+vectorizer_full = CountVectorizer(binary=False, preprocessor=lambda t: t, tokenizer=lambda t: t)
+counts_full = vectorizer_full.fit_transform(fgbg_lemmas)</code></pre>
+<p>Well, we are ready to apply our methods, but let's first build a function that will print top extracted domain-specific terms from the ranked list by such algorithms:</p>
+<pre><code class="language-python">def print_top_ranked(ranking, scores, feature_names, size=10, glue="~"):
+    """Print top ranked lemmas and its 2 most frequent forms."""
+    print "-----------------------------------"
+    print "Top up to %d lemmas by score" % size
+    print "-----------------------------------"
+    for idx in ranking[:size]:
+        lemma = feature_names[idx]
+        forms = [w for w, cnt in lemma_reverse[lemma].most_common(2)]
+        print "%-40s %-20s (%s)" % (lemma.replace(glue, " "), scores[idx], ",".join(forms or [lemma]))
+    print "--------------------------------"</code></pre>
+<h2>Domain Specificity method</h2>
+<p>Domain Specificity method was proposed by <strong>Park et al. (2008)</strong> and directly compare term frequencies in documents for a given domain with term frequencies in the general document collection. We can define domain specificity of a token as the relative probability of occurrence of the word in a domain text versus in a general text.</p>
+<math display="block"><mrow><mtext>domain_specificity</mtext><mrow><mo>(</mo><mtext>token</mtext><mo>)</mo></mrow><mo>=</mo><mfrac><mrow><msub><mi>p</mi><mrow><mi>fg</mi></mrow></msub><mrow><mo>(</mo><mtext>token</mtext><mo>)</mo></mrow></mrow><mrow><msub><mi>p</mi><mrow><mi>bg</mi></mrow></msub><mrow><mo>(</mo><mtext>token</mtext><mo>)</mo></mrow></mrow></mfrac><mo>=</mo><mfrac><mrow><mfrac><mrow><msub><mi>count</mi><mrow><mi>fg</mi></mrow></msub><mrow><mo>(</mo><mtext>token</mtext><mo>)</mo></mrow></mrow><mrow><msub><mi>N</mi><mrow><mi>fg</mi></mrow></msub></mrow></mfrac></mrow><mrow><mfrac><mrow><msub><mi>count</mi><mrow><mi>bg</mi></mrow></msub><mrow><mo>(</mo><mtext>token</mtext><mo>)</mo></mrow></mrow><mrow><msub><mi>N</mi><mrow><mi>bg</mi></mrow></msub></mrow></mfrac></mrow></mfrac></mrow></math>
+<p>where, <math><mrow><msub><mi>p</mi><mrow><mi>fg</mi></mrow></msub><mrow><mo>(</mo><mtext>token</mtext><mo>)</mo></mrow></mrow></math> is the probability of the token in a domain-specific (foreground) corpus, and <math><mrow><msub><mi>p</mi><mrow><mi>bg</mi></mrow></msub><mrow><mo>(</mo><mtext>token</mtext><mo>)</mo></mrow></mrow></math> is the probability of the token in a general (background) corpus. Using MLE probability estimation every such probability is the number of occurrences of the token <math><mrow><msub><mi>count</mi><mrow><mtext>*</mtext></mrow></msub><mrow><mo>(</mo><mtext>token</mtext><mo>)</mo></mrow></mrow></math> in the text divided by the total number of tokens <math><msub><mi>N</mi><mrow><mtext>*</mtext></mrow></msub></math> in the domain corpus and in the general corpus respectively. In our implementation if <math><mrow><msub><mi>count</mi><mrow><mi>bg</mi></mrow></msub><mrow><mo>(</mo><mtext>token</mtext><mo>)</mo></mrow><mo>=</mo><mn>0</mn></mrow></math>, then we assume denominator set to <math><mn>1</mn></math>.</p>
+<pre><code class="language-python">def compute_domain_specificity(counts, labels):
+    """Compute domain specificity score for each token in the corpus
+    according to Park et al. (2008).
+    """
+    fg_counts = np.asarray(counts[labels == 1].sum(axis=0)).reshape(-1)
+    fg_total = fg_counts.sum()
+    bg_counts = np.asarray(counts[labels == 0].sum(axis=0)).reshape(-1)
+    bg_total = bg_counts.sum()
+
+    fg_probas = fg_counts / float(fg_total)
+    bg_probas = bg_counts / float(bg_total)
+    bg_probas[np.isclose(bg_probas, 0)] = 1
+
+    return fg_probas / bg_probas
+
+def rank_with_domain_specificity(counts, labels):
+    """Get domain specificity scores for tokens and sort them
+    in descending order.
+    """
+    scores_spf = compute_domain_specificity(counts, labels)
+    ranking_spf = scores_spf.argsort()[::-1]
+
+    return scores_spf, ranking_spf</code></pre>
+<p>Let's run Domain Specificity method on our corpus and print top-scored 25 lemmas, and for each lemma output 2 most frequent forms:</p>
+<pre><code class="language-python">scores_spf, ranking_spf = rank_with_domain_specificity(counts_binary, fgbg_labels)
+print_top_ranked(ranking_spf, scores_spf, feature_names, 25)
+
+-----------------------------------
+Top up to 25 lemmas by score
+-----------------------------------
+system today                             250.149901327        (system~today)
+total help                               250.149901327        (total~help)
+band                                     172.943141658        (band,bands)
+amount of dollar                         157.501789724        (amount~of~dollars,amounts~of~dollars)
+day system                               148.236978564        (DAY~SYSTEM,day~System)
+money market shortage                    148.236978564        (MONEY~MARKET~SHORTAGE,money~market~shortage)
+currency stability                       129.707356244        (currency~stability,CURRENCY~STABILITY)
+money market dealer                      129.707356244        (Money~market~dealers,money~market~dealers)
+afternoon session                        129.707356244        (afternoon~session)
+market dealer                            129.707356244        (market~dealers,market~dealer)
+accord on currency                       129.707356244        (accord~on~currency,accords~on~currency)
+discount window                          120.442545083        (discount~window,DISCOUNT~WINDOW)
+major nation                             120.442545083        (major~nations,MAJOR~NATIONS)
+lower house                              111.177733923        (Lower~House,lower~house)
+forecast revised                         111.177733923        (FORECAST~REVISED)
+1 money                                  111.177733923        (1~money,1~MONEY)
+security repurchase                      111.177733923        (securities~repurchase,security~repurchase)
+bank discount                            111.177733923        (BANK~DISCOUNT,bank~discount)
+federal reserve bank                     111.177733923        (Federal~Reserve~Bank)
+bank bill                                104.229125553        (bank~bills,bank~bill)
+free reserve                             101.912922763        (free~reserves,FREE~RESERVES)
+money market intervention                101.912922763        (money~market~intervention,MONEY~MARKET~INTERVENTION)
+senior dealer                            101.912922763        (senior~dealer,senior~dealers)
+22 paris                                 101.912922763        (22~Paris)
+west german interest                     101.912922763        (West~German~interest)
+--------------------------------</code></pre>
+<h2>Domain-Specific TF-IDF method</h2>
+<p>Domain-Specific TF-IDF method used in this article was proposed by <strong>Su Nam Kim et al. (2009)</strong>. It is an unsupervised method that based on TF-IDF. The basic underlying idea is that domain-specific terms occur in a particular domain with markedly higher frequency than they do in other domains, similar to term frequency patterns captured by TF-IDF.</p>
+<p>The calculation of term frequency (TF) of the token from domain corpus is via:</p>
+<math display="block"><mrow><mi>TF</mi><mrow><mo>(</mo><mtext>token</mtext><mo>)</mo></mrow><mo>=</mo><mfrac><mrow><msub><mi>count</mi><mrow><mi>fg</mi></mrow></msub><mrow><mo>(</mo><mtext>token</mtext><mo>)</mo></mrow></mrow><mrow><munder><mo largeop="true">∑</mo><mrow><mi>t</mi><mo>∈</mo><mi>fg</mi></mrow></munder><msub><mi>count</mi><mrow><mi>fg</mi></mrow></msub><mrow><mo>(</mo><mi>t</mi><mo>)</mo></mrow></mrow></mfrac></mrow></math>
+<p>where <math><mrow><msub><mi>count</mi><mrow><mi>fg</mi></mrow></msub><mrow><mo>(</mo><mtext>token</mtext><mo>)</mo></mrow></mrow></math> is the number of occurrences of the token in the domain (foreground) corpus.</p>
+<p>The inverse domain frequency (IDF) is calculated via:</p>
+<math display="block"><mrow><mi>IDF</mi><mrow><mo>(</mo><mtext>token</mtext><mo>)</mo></mrow><mo>=</mo><mi>log</mi><mrow><mo>(</mo><mfrac><mrow><mo stretchy="false">|</mo><mi>fgbg</mi><mo stretchy="false">|</mo></mrow><mrow><mn>1</mn><mo>+</mo><mo stretchy="false">|</mo><mo stretchy="false">{</mo><mi>d</mi><mo>∈</mo><mi>fgbg</mi><mo>:</mo><mtext>token</mtext><mo>∈</mo><mi>d</mi><mo stretchy="false">}</mo><mo stretchy="false">|</mo></mrow></mfrac><mo>)</mo></mrow></mrow></math>
+<p>where <math><mi>fgbg</mi></math> is the set of all documents (from foreground and background corpora).</p>
+<p>The final TF-IDF value of a given token is the simple product of TF and IDF:</p>
+<math display="block"><mrow><mtext>score</mtext><mrow><mo>(</mo><mtext>token</mtext><mo>)</mo></mrow><mo>=</mo><mi>TF</mi><mrow><mo>(</mo><mtext>token</mtext><mo>)</mo></mrow><mo>⋅</mo><mi>IDF</mi><mrow><mo>(</mo><mtext>token</mtext><mo>)</mo></mrow></mrow></math>
+<pre><code class="language-python">def compute_tfidf_score(binary_counts, full_counts, labels):
+    """Compute domain-specific TF-IDF score for each token in the corpus
+    according to Su Nam Kim et al. (2009).
+    """
+    fg_counts = np.asarray(full_counts[labels == 1].sum(axis=0)).reshape(-1)
+    fg_total = fg_counts.sum()
+    tf = fg_counts / float(fg_total)
+
+    fgbg_counts = np.asarray(binary_counts.sum(axis=0)).reshape(-1)
+    idf = np.log(binary_counts.shape[0] / (1.0 + fgbg_counts))
+
+    return tf * idf
+
+
+def rank_with_tfidf(counts, counts_full, labels):
+    """Get domain-specific TF-IDF scores for tokens and sort them
+    in descending order.
+    """
+    scores_tfidf = compute_tfidf_score(counts, counts_full, labels)
+    ranking_tfidf = scores_tfidf.argsort()[::-1]
+
+    return scores_tfidf, ranking_tfidf</code></pre>
+<p>Let's run Domain-Specific TF-IDF method on our corpus and print top-scored 25 lemmas, and for each lemma output 2 most frequent forms:</p>
+<pre><code class="language-python">scores_tfidf, ranking_tfidf = rank_with_tfidf(counts_binary, counts_full, fgbg_labels)
+print_top_ranked(ranking_tfidf, scores_tfidf, feature_names, 25)
+
+-----------------------------------
+Top up to 25 lemmas by score
+-----------------------------------
+bank                                     0.0369874904299      (Bank,bank)
+dollar                                   0.035401710765       (dollar,dollars)
+rate                                     0.0265577608188      (rate,rates)
+currency                                 0.022461129089       (currency,currencies)
+money                                    0.0223101607208      (money,MONEY)
+market                                   0.0208501955881      (market,markets)
+yen                                      0.0189193790625      (yen,YEN)
+fed                                      0.0188461776281      (Fed,FED)
+dealer                                   0.01660549817        (dealers,Dealers)
+central bank                             0.0158485127312      (central~bank,central~banks)
+stg                                      0.0158294310816      (stg,STG)
+exchange                                 0.0143544510312      (exchange,Exchange)
+japan                                    0.0143076802268      (Japan,JAPAN)
+pct                                      0.014077863384       (pct,PCT)
+money market                             0.0139880189231      (money~market,MONEY~MARKET)
+mln stg                                  0.0132203922713      (mln~stg,MLN~STG)
+reserve                                  0.0127344930092      (reserves,Reserve)
+exchange rate                            0.0118593483746      (exchange~rate,exchange~rates)
+policy                                   0.0117568063381      (policy,policies)
+bundesbank                               0.0115089456151      (Bundesbank,BUNDESBANK)
+week                                     0.0108928669553      (week,weeks)
+mark                                     0.0108900895939      (marks,mark)
+paris                                    0.0104693464516      (Paris,PARIS)
+treasury                                 0.0102797125621      (Treasury,treasury)
+baker                                    0.0101801818088      (Baker,BAKER)
+--------------------------------</code></pre>
+<h2>Conclusion</h2>
+<p>As you can see above, results from above methods are different, but pretty much close to our expectation of terms from finance news domain. By the way, it seems that many financial news on Reuters 1987 were dedicated to German finance (<code>Bundesbank</code>, <code>mark</code>, <code>west german interest</code>).</p>
+<p>Of course, there are number of noisy words that aren't obviously connected to the finance domain, but co-occured in texts from the corpus (e.g. <code>total help</code>, <code>week</code>). You might want to filter them out.</p>
+<p>In general, I can say that the methods are very fast and provide good enough results for the first iteration. You may increase the quality of results by using better POS tagger and filtering for other patterns in tokens. As the next step I would also consider such methods as Latent Dirichlet Allocation (LDA), Word2Vec, and others.</p>
+<h2>Read More</h2>
+<ol>
+  <li>Y. Park, S. Patwardhan, K. Visweswariah and S. C. Gates. <em><a href="https://www.patwardhans.net/papers/ParkPVG08.pdf">An Empirical Analysis of Word Error Rate and Keyword Error Rate</a>.</em> In Proceedings of ICSLP. (2008)</li>
+  <li>Su Nam Kim, Timothy Baldwin and Min-Yen Kan. <em><a href="https://www.aclweb.org/anthology/U09-1013">An Unsupervised Approach to Domain-Specific Term Extraction</a>.</em> In Proceedings of the Australasian Language Technology Association Workshop (ALTW:B), pp. 94-98 (2009)</li>
+</ol>
+
+    </article>
+  </main>
+  <footer class="site-footer">
+    <div>
+      <p><b>Andrii Gakhov</b>, Ph.D. · Berlin</p>
+      <p class="social"><a href="https://github.com/gakhov">GitHub</a><a href="https://www.linkedin.com/in/gakhov">LinkedIn</a><a href="https://x.com/gakhov">X</a><a href="https://www.slideshare.net/gakhov">SlideShare</a><a href="https://amazon.com/author/gakhov">Amazon author page</a></p>
+    </div>
+    <div>
+      <p><b>Impressum</b>: Andrii Gakhov · Eintrachtstr. 1 · 13187 Berlin</p>
+      <p><b>Privacy</b>: this site sets no cookies and loads no third-party content.</p>
+      <p>© 2014–2026 Andrii Gakhov</p>
+    </div>
+  </footer>
+</body>
+</html>

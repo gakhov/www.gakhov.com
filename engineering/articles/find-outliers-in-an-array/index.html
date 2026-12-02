@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>A Simple Way to Find Outliers in an array with Python · Andrii Gakhov</title>
+  <meta name="description" content="Using a basic definition of an outlier we can write a simple Python function to detect such values and highlight them on a plot.">
+  <meta name="author" content="Andrii Gakhov">
+  <link rel="canonical" href="https://gakhov.com/engineering/articles/find-outliers-in-an-array/">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="A Simple Way to Find Outliers in an array with Python">
+  <meta property="og:description" content="Using a basic definition of an outlier we can write a simple Python function to detect such values and highlight them on a plot.">
+  <meta property="og:url" content="https://gakhov.com/engineering/articles/find-outliers-in-an-array/">
+  <meta property="og:image" content="https://gakhov.com/assets/images/gakhov.jpg">
+  <link rel="icon" href="/favicon.ico" sizes="any">
+  <link rel="apple-touch-icon" href="/assets/images/apple-touch-icon.png">
+  <link rel="stylesheet" href="/assets/css/gakhov.css?v=fca5655e">
+  <link rel="stylesheet" href="/assets/css/site.css?v=fca5655e">
+</head>
+<body>
+  <header class="site-header">
+    <a class="brand" href="/">Andrii Gakhov</a>
+    <nav class="nav" aria-label="Sections"><a href="/author/">Author</a><a href="/academic/">Academic</a><a href="/engineering/" aria-current="page">Engineering</a></nav>
+  </header>
+  <main>
+    <header class="article-head">
+      <p class="kicker"><a href="/engineering/articles/">Articles</a> · before 2018</p>
+      <h1>A Simple Way to Find Outliers in an array with Python</h1>
+      <p class="summary">Using a basic definition of an outlier we can write a simple Python function to detect such values and highlight them on a plot.</p>
+    </header>
+    <p class="archived">Archived article, first published before 2018. Kept as it was written; some tools and
+    versions have moved on since.</p>
+    <article class="prose">
+<p>In statistics, an <a href="https://en.wikipedia.org/wiki/Outlier">outlier</a> is an observation point that is distant from other observations. An outlier may be due to variability in the measurement or it may indicate experimental error.</p>
+<p>The outlier definition is somewhat vague and subjective, so it's helpful to have a rule to help in considering if a data point truly is an outlier. One rule that is very simple to apply utilizes the <a href="https://en.wikipedia.org/wiki/Interquartile_range">interquartile range</a> (or IQR): <math><mrow><mi>IQR</mi><mo>=</mo><msub><mi>Q</mi><mn>3</mn></msub><mo>−</mo><msub><mi>Q</mi><mn>1</mn></msub></mrow></math>, where <math><msub><mi>Q</mi><mn>1</mn></msub></math>, <math><msub><mi>Q</mi><mn>3</mn></msub></math> - the lower and upper quartiles.</p>
+<p>The rule of thumb is to define as a suspected outlier any data point outside the interval <math><mrow><mo>[</mo><msub><mi>Q</mi><mn>1</mn></msub><mo>−</mo><mn>1.5</mn><mo>⋅</mo><mi>IQR</mi><mo>,</mo><msub><mi>Q</mi><mn>3</mn></msub><mo>+</mo><mn>1.5</mn><mo>⋅</mo><mi>IQR</mi><mo>]</mo></mrow></math>.</p>
+<aside>
+  <p>Any potential outlier obtained by this method should be examined in the context of the entire set of data. Outliers are not necessary erroneous, sometimes they can be an indicator of something interesting in data and give a knowledge you can act on.</p>
+</aside>
+<figure>
+<figcaption>find_outliers.py</figcaption>
+<pre><code class="language-python"># Find potential outliers in values array
+# and visualize them on a plot
+
+def is_outlier(value, p25, p75):
+    """Check if value is an outlier
+    """
+    lower = p25 - 1.5 * (p75 - p25)
+    upper = p75 + 1.5 * (p75 - p25)
+    return value &lt;= lower or value &gt;= upper
+
+
+def get_indices_of_outliers(values):
+    """Get outlier indices (if any)
+    """
+    p25 = np.percentile(values, 25)
+    p75 = np.percentile(values, 75)
+
+    indices_of_outliers = []
+    for ind, value in enumerate(values):
+        if is_outlier(value, p25, p75):
+            indices_of_outliers.append(ind)
+    return indices_of_outliers
+
+
+indices_of_outliers = get_indices_of_outliers(dist)
+
+fig = plt.figure()
+ax = fig.add_subplot(111)
+ax.plot(dist, 'b-', label='distances')
+ax.plot(
+    indices_of_outliers,
+    values[indices_of_outliers],
+    'ro',
+    markersize = 7,
+    label='outliers')
+ax.legend(loc='best')</code></pre>
+</figure>
+<h2>Read More</h2>
+<ol>
+  <li><em><a href="https://fhss.byu.edu/spss%20modeler/chapter%205.pdf">Introduction of Clementine and Data Mining. Chapter 5: Outliers and Anomalous Data</a>.</em></li>
+  <li><em><a href="http://www.eng.tau.ac.il/~bengal/outlier.pdf">Outlier detection, Irad Ben-Gal</a> in Maimon O. and Rockach L. (Eds.) Data Mining and Knowledge Discovery Handbook: A Complete Guide for Practitioners and Researchers," Kluwer Academic Publishers, 2005, ISBN 0-387-24435-2.</em></li>
+  <li><em><a href="http://www-users.cs.umn.edu/~kumar/dmbook/dmslides/chap10_anomaly_detection.pdf">Lecture Notes for Chapter 10</a> from Introduction to Data Mining by Tan, Steinbach, Kumar.</em></li>
+</ol>
+
+    </article>
+  </main>
+  <footer class="site-footer">
+    <div>
+      <p><b>Andrii Gakhov</b>, Ph.D. · Berlin</p>
+      <p class="social"><a href="https://github.com/gakhov">GitHub</a><a href="https://www.linkedin.com/in/gakhov">LinkedIn</a><a href="https://x.com/gakhov">X</a><a href="https://www.slideshare.net/gakhov">SlideShare</a><a href="https://amazon.com/author/gakhov">Amazon author page</a></p>
+    </div>
+    <div>
+      <p><b>Impressum</b>: Andrii Gakhov · Eintrachtstr. 1 · 13187 Berlin</p>
+      <p><b>Privacy</b>: this site sets no cookies and loads no third-party content.</p>
+      <p>© 2014–2026 Andrii Gakhov</p>
+    </div>
+  </footer>
+</body>
+</html>

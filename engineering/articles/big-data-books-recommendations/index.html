@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Books for Big Data and AI. How to start and where to go for software engineers. · Andrii Gakhov</title>
+  <meta name="description" content="After I have published a book that explains the algorithms of Big Data applications, I start getting questions and advice requests from people who want to extend their expertise to Big Data and AI problems. Where to start from? Which books to read? Since many software engineers thinking to shift to these hot domains, I found this topic very interesting and will try to explain my thought in an article so others could learn out of it as well. First of all, I would like to separate AI from Big Data. I have noticed that many people equate these two concepts. Let&#x27;s figure it out their responsibilities.">
+  <meta name="author" content="Andrii Gakhov">
+  <link rel="canonical" href="https://gakhov.com/engineering/articles/big-data-books-recommendations/">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Books for Big Data and AI. How to start and where to go for software engineers.">
+  <meta property="og:description" content="After I have published a book that explains the algorithms of Big Data applications, I start getting questions and advice requests from people who want to extend their expertise to Big Data and AI problems. Where to start from? Which books to read? Since many software engineers thinking to shift to these hot domains, I found this topic very interesting and will try to explain my thought in an article so others could learn out of it as well. First of all, I would like to separate AI from Big Data. I have noticed that many people equate these two concepts. Let&#x27;s figure it out their responsibilities.">
+  <meta property="og:url" content="https://gakhov.com/engineering/articles/big-data-books-recommendations/">
+  <meta property="og:image" content="https://gakhov.com/assets/images/gakhov.jpg">
+  <link rel="icon" href="/favicon.ico" sizes="any">
+  <link rel="apple-touch-icon" href="/assets/images/apple-touch-icon.png">
+  <link rel="stylesheet" href="/assets/css/gakhov.css?v=fca5655e">
+  <link rel="stylesheet" href="/assets/css/site.css?v=fca5655e">
+</head>
+<body>
+  <header class="site-header">
+    <a class="brand" href="/">Andrii Gakhov</a>
+    <nav class="nav" aria-label="Sections"><a href="/author/">Author</a><a href="/academic/">Academic</a><a href="/engineering/" aria-current="page">Engineering</a></nav>
+  </header>
+  <main>
+    <header class="article-head">
+      <p class="kicker"><a href="/engineering/articles/">Articles</a> · 2019</p>
+      <h1>Books for Big Data and AI. How to start and where to go for software engineers.</h1>
+      <p class="summary">After I have published a book that explains the algorithms of Big Data applications, I start getting questions and advice requests from people who want to extend their expertise to Big Data and AI problems. Where to start from? Which books to read? Since many software engineers thinking to shift to these hot domains, I found this topic very interesting and will try to explain my thought in an article so others could learn out of it as well. First of all, I would like to separate AI from Big Data. I have noticed that many people equate these two concepts. Let&#x27;s figure it out their responsibilities.</p>
+    </header>
+    <p class="archived">Archived article, first published in 2019. Kept as it was written; some tools and
+    versions have moved on since.</p>
+    <article class="prose">
+<p>The term <strong>Big Data</strong> usually characterize data that is enormous in <em><a href="https://www.ibmbigdatahub.com/infographic/four-vs-big-data">many dimensions</a></em> such as Volume, Velocity, Variety, and so on. Thus, Big Data processing is focusing on the way how to treat such the data and solves how to store it when it's huge, how to handle it when it comes at high speed, how to efficiently merge different formats and perform queries. I consider Big Data positions as more engineering roles.</p>
+<blockquote>
+<p>A joke: Big data is the data that crashes your MS Excel.</p>
+</blockquote>
+<p>At the other hand, the <strong>AI (artificial intelligence)</strong> is focusing on how to learn from the data we already have, probably, by simulating the human intelligence processes. This term includes learning from data and it's applications include machine learning, deep learning, and others. AI is impossible without data and more data we have more chances we will learn something, but these are two different concepts. I consider AI positions as more scientific roles (however, there are pure positions to develop technical systems to support this activity) that require additional knowledge from mathematics, physics, and other applied domains.</p>
+<p>Of course, it's also possible to mix the processing and learning out of the data, but I don't consider that as a good learning path at this point.</p>
+<h2>Big Data path</h2>
+<p>At first, everybody has to start learning what is Big Data and why handling Big Data is so hard task. For this step, you can check <em><a href="https://www.goodreads.com/book/show/15815598.Big_Data_A_Revolution_That_Will_Transform_How_We_Live__Work__and_Think" title="Big Data A Revolution That Will Transform How We Live, Work, and Think by Viktor Mayer-Schönberger" rel="nofollow">Big Data: A Revolution That Will Transform How We Live, Work, and Think</a></em> by Viktor Mayer-Schönberger and Kenneth Cukier. However, you can easily skip it since such information always repeated in every book related to Big Data as the motivation intro.</p>
+<p>The next step is to learn how people deal with all these problems in application design. For anyone curious about the architecture of Big Data applications, take a look at <em><a href="https://www.goodreads.com/book/show/35558501.Designing_Data_Intensive_Applications_The_Big_Ideas_Behind_Reliable__Scalable_" title="Designing Data-Intensive Applications The Big Ideas Behind Reliable, Scalable, by Martin Kleppmann" rel="nofollow">Designing Data-Intensive Applications: The Big Ideas Behind Reliable, Scalable,</a></em> by Martin Kleppmann.</p>
+<p>One of the most important in practical Big Data applications is the <strong>MapReduce</strong> programming model that makes possible to distribute processing of large data sets across clusters of computers. This is must-to-know and I recommend reading <em><a href="https://www.goodreads.com/book/show/26544397.Mapreduce_Design_Patterns_Building_Effective_Algorithms_and_Analytics_for_Hadoop_and_Other_Systems" title="Mapreduce Design Patterns Building Effective Algorithms and Analytics for Hadoop and Other Systems by Donald Miner" rel="nofollow">Mapreduce Design Patterns: Building Effective Algorithms and Analytics for Hadoop and Other Systems</a></em> by Donald Miner and Adam Shook, that is a Big Data engineer’s handbook. There are implementations of MapReduce in many distributed frameworks and the most known is Apache Hadoop. I consider the Hadoop ecosystem as very important but not mandatory to know because it focuses on very specific problems that you might not want to focus right now. If you decided to do so, take a look at the book <em><a href="https://www.goodreads.com/book/show/25000038.Hadoop_The_Definitive_Guide_Storage_and_Analysis_at_Internet_Scale" title="Hadoop The Definitive Guide Storage and Analysis at Internet Scale by Tom White" rel="nofollow">Hadoop: The Definitive Guide: Storage and Analysis at Internet Scale</a></em> by Tom White.</p>
+<p><strong>Stream handling</strong> is another aspect of data processing and nowadays I consider it as a must for everyone, especially with a rise of IoT devices. MapReduce also important here and there are very good thought and well-developed frameworks, as Apache Storm, Apache Spark, Apache Flink, and others. However, the architecture of streaming applications is different from the regular ones, so I highly recommend reading the book <em><a href="https://www.goodreads.com/book/show/13421400.Big_Data_Principles_and_best_practices_of_scalable_realtime_data_systems" title="Big Data Principles and best practices of scalable realtime data systems by Nathan Marz" rel="nofollow">Big Data: Principles and best practices of scalable realtime data systems</a></em> by James Warren and Nathan Marz who was the author of Twitter Storm that became Apache Storm.</p>
+<p>The mentioned above distributed processing of Big Data (in both, non-streaming and streaming cases) mostly based on the classical algorithms but uses special patterns that help to overcome Big Data problem by scaling (adding more computers /getting bigger servers). However, there are many applications where this approach is not feasible any more due to the cost of such scaling and the complexity of the classical algorithms that require at least linear time and in many cases quadratic memory (which you already can’t tolerate with such amount of data). In this case, you need to use specially designed space-efficient data structures and fast probabilistic algorithms. You can find them in my book <em><a href="https://www.goodreads.com/book/show/44007118.Probabilistic_Data_Structures_and_Algorithms_for_Big_Data_Applications" title="Probabilistic Data Structures and Algorithms for Big Data Applications by Andrii Gakhov" rel="nofollow">Probabilistic Data Structures and Algorithms for Big Data Applications</a></em> including examples of cases when they are useful and why.</p>
+<h2>ML path</h2>
+<p>Many times by mentioning AI engineers mean machine learning and/or deep learning. To approach this, assuming you want to build models to learn from data yourself, requires more fundamental steps and every average software engineer can afford it at the end because this is where you will touch the wonderful world of science.</p>
+<p>The most important role plays <strong>linear algebra</strong> and various <strong>optimization</strong> techniques, so you need to refresh your knowledge of mathematics. For software engineers, I would recommend <em><a href="https://www.goodreads.com/book/show/18245828.Coding_the_Matrix_Linear_Algebra_through_Computer_Science_Applications" title="Coding the Matrix Linear Algebra through Computer Science Applications by Philip N. Klein" rel="nofollow">Coding the Matrix: Linear Algebra through Computer Science Applications</a></em> by Philip N. Klein.</p>
+<p>For engineers interested in <strong>machine learning</strong> I recommend one of the best-written books in this area —  <em><a href="https://www.goodreads.com/book/show/19148900.Understanding_Machine_Learning_From_Theory_to_Algorithms" title="Understanding Machine Learning From Theory to Algorithms by Shai Shalev-Shwartz" rel="nofollow">Understanding Machine Learning: From Theory to Algorithms</a></em> by Shai Shalev-Shwartz and Shai Ben-David.</p>
+<p><strong>Deep learning</strong> is a very interesting topic in this area that covers neural networks of various types such as multilayer perceptrons, recurrent neural networks, convolutional neural networks, autoencoders. As the starting point, I would recommend reading <em><a href="https://www.goodreads.com/book/show/24072897.Deep_Learning" title="Deep Learning by Ian Goodfellow" rel="nofollow">Deep Learning</a></em> by Ian Goodfellow, Yoshua Bengio, and Aaron Courville. This book also provides all the necessary math, but I still advise to refresh your knowledge before.</p>
+<blockquote>
+<p>As soon as you feel ready, I highly recommend <em><a href="https://www.goodreads.com/book/show/148009.The_Elements_of_Statistical_Learning_Data_Mining__Inference__and_Prediction" title="The Elements of Statistical Learning Data Mining, Inference, and Prediction by Trevor Hastie" rel="nofollow">The Elements of Statistical Learning: Data Mining, Inference, and Prediction</a></em> by Trevor Hastie, Robert Tibshirani, and Jerome Friedman, which also the main handbook for any machine learning engineer. However, it is quite complex to learn without prior preparation and refreshing your math knowledge.</p>
+</blockquote>
+<p>After these steps, you will feel very confident in such a topic and can apply your knowledge on the various domain problems you like.</p>
+<p>Hope, this helps.</p>
+
+    </article>
+  </main>
+  <footer class="site-footer">
+    <div>
+      <p><b>Andrii Gakhov</b>, Ph.D. · Berlin</p>
+      <p class="social"><a href="https://github.com/gakhov">GitHub</a><a href="https://www.linkedin.com/in/gakhov">LinkedIn</a><a href="https://x.com/gakhov">X</a><a href="https://www.slideshare.net/gakhov">SlideShare</a><a href="https://amazon.com/author/gakhov">Amazon author page</a></p>
+    </div>
+    <div>
+      <p><b>Impressum</b>: Andrii Gakhov · Eintrachtstr. 1 · 13187 Berlin</p>
+      <p><b>Privacy</b>: this site sets no cookies and loads no third-party content.</p>
+      <p>© 2014–2026 Andrii Gakhov</p>
+    </div>
+  </footer>
+</body>
+</html>

@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Realtime Twitter Sentiment Analysis with Storm and Elasticsearch · Andrii Gakhov</title>
+  <meta name="description" content="Twitter analysis becomes one of the most popular fields of research because of its solid usage by millions people across the globe. There are many interesting scientific and research problems were solved using the analysis how and that people tweet. In this article we want to show how easy could be build a simple processing flow that can show interesting statistics out of twitter data.">
+  <meta name="author" content="Andrii Gakhov">
+  <link rel="canonical" href="https://gakhov.com/engineering/articles/realtime-twitter-sentiment-analysis-with-storm-and-elasticsearch/">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Realtime Twitter Sentiment Analysis with Storm and Elasticsearch">
+  <meta property="og:description" content="Twitter analysis becomes one of the most popular fields of research because of its solid usage by millions people across the globe. There are many interesting scientific and research problems were solved using the analysis how and that people tweet. In this article we want to show how easy could be build a simple processing flow that can show interesting statistics out of twitter data.">
+  <meta property="og:url" content="https://gakhov.com/engineering/articles/realtime-twitter-sentiment-analysis-with-storm-and-elasticsearch/">
+  <meta property="og:image" content="https://gakhov.com/assets/images/gakhov.jpg">
+  <link rel="icon" href="/favicon.ico" sizes="any">
+  <link rel="apple-touch-icon" href="/assets/images/apple-touch-icon.png">
+  <link rel="stylesheet" href="/assets/css/gakhov.css?v=fca5655e">
+  <link rel="stylesheet" href="/assets/css/site.css?v=fca5655e">
+</head>
+<body>
+  <header class="site-header">
+    <a class="brand" href="/">Andrii Gakhov</a>
+    <nav class="nav" aria-label="Sections"><a href="/author/">Author</a><a href="/academic/">Academic</a><a href="/engineering/" aria-current="page">Engineering</a></nav>
+  </header>
+  <main>
+    <header class="article-head">
+      <p class="kicker"><a href="/engineering/articles/">Articles</a> · 2014</p>
+      <h1>Realtime Twitter Sentiment Analysis with Storm and Elasticsearch</h1>
+      <p class="summary">Twitter analysis becomes one of the most popular fields of research because of its solid usage by millions people across the globe. There are many interesting scientific and research problems were solved using the analysis how and that people tweet. In this article we want to show how easy could be build a simple processing flow that can show interesting statistics out of twitter data.</p>
+    </header>
+    <p class="archived">Archived article, first published in 2014. Kept as it was written; some tools and
+    versions have moved on since.</p>
+    <article class="prose">
+<h2>Problem</h2>
+<p>We want to build a flow which could be easy to use for monitoring tweets sentiment in realtime. So, to start we need to select stack of technologies that can help to do that. One of the most popular frameworks for processing realtime streams is Apache Storm. Current stable version is 0.9.1-incubating. For string data we choose Elasticsearch.</p>
+<h2>Twitter Stream</h2>
+<p>Twitter Inc. allow to obtain some amount of tweets as a stream.They allow to filter such stream by language, keywords or location. For our research it's important to have English-only tweets, since we are limited by the linguistic analyses tool.</p>
+<figure>
+<figcaption>TwitterStreamSpout.java</figcaption>
+<pre><code class="language-java">TwitterStream twitterStream = new TwitterStreamFactory(
+    new ConfigurationBuilder().setJSONStoreEnabled(true).build())
+    .getInstance();
+
+twitterStream.addListener(listener);
+twitterStream.setOAuthConsumer(consumerKey, consumerSecret);
+AccessToken token = new AccessToken(accessToken, accessTokenSecret);
+twitterStream.setOAuthAccessToken(token);
+
+if (keywords == null) {
+    twitterStream.sample();
+}
+else {
+    FilterQuery query = new FilterQuery();
+
+    query.track(keywords);
+    if (language != null &amp;&amp; language.length &gt; 0) {
+        query.language(language);
+    }
+
+    twitterStream.filter(query);
+}</code></pre>
+</figure>
+<figure>
+<figcaption>TwitterHappinessTopology.java</figcaption>
+<pre><code class="language-java">TopologyBuilder builder = new TopologyBuilder();
+
+builder.setSpout(
+    "spout",
+    new TwitterStreamSpout(
+        twitterConsumerKey,
+        twitterConsumerSecret,
+        twitterAccessTokenKey,
+        twitterAccessTokenSecret,
+        twitterQueryKeywords,
+        twitterQueryLanguage)
+);
+
+builder.setBolt(
+    "sentiment",
+    new SentimenterBolt()
+).shuffleGrouping("spout");
+
+builder.setBolt(
+    "counter",
+    new CounterBolt(60)
+).shuffleGrouping("sentiment");
+
+builder.setBolt(
+    "es_counts",
+    new ESWriterBolt(
+         esClusterName,
+         esHost,
+         esPort,
+         esIndexNameForCounts,
+         esLocalMode)
+).shuffleGrouping("counter", "counts");
+
+builder.setBolt(
+    "mood",
+    new MoodEstimatorBolt()
+).shuffleGrouping("counter", "mood");
+
+builder.setBolt(
+    "es_mood",
+    new ESWriterBolt(
+         esClusterName,
+         esHost,
+         esPort,
+         esIndexNameForMood,
+         esLocalMode)
+).shuffleGrouping("mood");</code></pre>
+</figure>
+<h2>Sentiment</h2>
+<p>For sentiment analysis we use <strong>Stanford CoreNLP</strong>. Stanford CoreNLP provides a set of natural language analysis tools written in Java. It supports 5 level of sentiment: from 0 (very Negative) to 4 (Very Positive).</p>
+<figure>
+<figcaption>SentimenterBolt.java</figcaption>
+<pre><code class="language-java">/**
+ * Return a sentiment value of the input string.
+ *
+ * If input string empty or null, this method returns null, otherwise
+ * 0 - Very Negative
+ * 1 - Negative
+ * 2 - Neutral
+ * 3 - Positive
+ * 4 - Very Positive
+ *
+ * @param  tweet  string content of the Twitter status
+ * @return        sentiment value [0, 4]
+ */
+private Integer getSentiment(String tweet) {
+    if (tweet == null || tweet.length() &lt; 1) {
+        log.warn("Empty tweet detected, skipping ...");
+        return null;
+    }
+
+    // avoid badly encoded emoticons
+    tweet = tweet.replaceAll("[^\\x00-\\x7f-\\x80-\\xad]", "");
+
+    Integer sentiment = 0;
+    int longestChunk = 0;
+
+    Annotation annotation = pipelineNLP.process(tweet);
+    for (CoreMap sentence : annotation.get(CoreAnnotations.SentencesAnnotation.class)) {
+        Tree tree = sentence.get(SentimentCoreAnnotations.AnnotatedTree.class);
+        Integer sentimentClass = RNNCoreAnnotations.getPredictedClass(tree);
+        String chunk = sentence.toString();
+        if (chunk.length() &gt; longestChunk) {
+            sentiment = sentimentClass;
+            longestChunk = chunk.length();
+        }
+    }
+    return sentiment;
+}</code></pre>
+</figure>
+<figure>
+<figcaption>CounterBolt.java</figcaption>
+<pre><code class="language-java">private boolean isTickTuple(Tuple tuple) {
+    return tuple.getSourceComponent().equals(Constants.SYSTEM_COMPONENT_ID)
+        &amp;&amp; tuple.getSourceStreamId().equals(Constants.SYSTEM_TICK_STREAM_ID);
+}
+
+private boolean isLongTermTickTuple() {
+    int ticksFor30Minutes = Math.round(1800 / tickFrequencyInSeconds);
+    return tickTupleCount &gt; 0 &amp;&amp; tickTupleCount % ticksFor30Minutes == 0;
+}</code></pre>
+</figure>
+<figure>
+<figcaption>CounterBolt.java</figcaption>
+<pre><code class="language-java">@Override
+public void execute(Tuple tuple) {
+    if (isTickTuple(tuple)) {
+        Date now = new Date();
+        if (isLongTermTickTuple()) {
+            Map&lt;String, Integer&gt; longTermCounts = sentimentPeriodCounter.getAllForPeriod("longTerm");
+            sentimentPeriodCounter.reset("longTerm");
+            collector.emit("counts", new Values(longTermCounts, "long", now));
+            collector.emit("mood", new Values(longTermCounts, "long", now));
+            log.info("Emiting longTerm counts ...");
+        }
+
+        Map&lt;String, Integer&gt; shortTermCounts = sentimentPeriodCounter.getAllForPeriod("shortTerm");
+        sentimentPeriodCounter.reset("shortTerm");
+        collector.emit("counts", new Values(shortTermCounts, "short", now));
+        collector.emit("mood", new Values(shortTermCounts, "short", now));
+        log.info("Emiting shortTerm counts ...");
+
+        tickTupleCount++;
+        collector.ack(tuple);
+        return;
+    }
+
+    final Integer sentiment = (Integer) tuple.getValueByField("sentiment");
+    if (sentiment == null || sentiment &lt; 0 || sentiment &gt; sentimentToClass.length) {
+        // undefined sentiment, so just ACK the tuple without any action
+        log.warn("No sentiment detected, skipping ...");
+        collector.ack(tuple);
+        return;
+    }
+
+    String sentimentClass = sentimentToClass[sentiment];
+    sentimentPeriodCounter.increment(sentimentClass);
+    collector.ack(tuple);
+}</code></pre>
+</figure>
+<p>The mood we estimate by simple formula:</p>
+<math display="block"><mrow><mtext>Mood</mtext><mo>=</mo><mfrac><mrow><mo>−</mo><mn>2</mn><mo>⋅</mo><mi>count</mi><mrow><mo>(</mo><mi>VeryNeg</mi><mo>)</mo></mrow><mo>−</mo><mi>count</mi><mrow><mo>(</mo><mi>Neg</mi><mo>)</mo></mrow><mo>+</mo><mi>count</mi><mrow><mo>(</mo><mi>Pos</mi><mo>)</mo></mrow><mo>+</mo><mn>2</mn><mo>⋅</mo><mi>count</mi><mrow><mo>(</mo><mi>VeryPos</mi><mo>)</mo></mrow></mrow><mrow><mi>count</mi><mrow><mo>(</mo><mi>VeryNeg</mi><mo>)</mo></mrow><mo>+</mo><mi>count</mi><mrow><mo>(</mo><mi>Neg</mi><mo>)</mo></mrow><mo>+</mo><mi>count</mi><mrow><mo>(</mo><mi>Pos</mi><mo>)</mo></mrow><mo>+</mo><mi>count</mi><mrow><mo>(</mo><mi>VeryPos</mi><mo>)</mo></mrow></mrow></mfrac></mrow></math>
+<p>where all counts are calculated for the desired period.</p>
+<p>As soon as the <math><mtext>Mood</mtext></math> vales has been calculated, we can assign a sentiment class:</p>
+<ul>
+  <li><strong>pos</strong> - if Mood &gt; 0.05</li>
+  <li><strong>neu</strong> - if 0.05 &lt;= Mood &lt;= 0.05</li>
+  <li><strong>neg</strong> - if Mood &lt; -0.05</li>
+</ul>
+<figure>
+<figcaption>MoodEstimatorBolt.java</figcaption>
+<pre><code class="language-java">/**
+ * Calculate mood value based on period counts.
+ * The algorithm is quite simple, just calculate mood by formula
+ * (-2 * VeryNeg - Neg + Pos + 2 * VeryPos) / total
+ *
+ * If counts empty or null, this method returns null, otherwise dict with values
+ *
+ * @param  counts  dict with sentiment values
+ * @return         mood dict
+ */
+private Map&lt;String, Object&gt; calculateMood(Map&lt;String, Integer&gt; counts) {
+    if(counts.isEmpty()) {
+        return null;
+    }
+
+    float moodValue = 0;
+    int total = 0;
+    if(counts.containsKey("VeryNegative")) {
+        moodValue -= 2 * counts.get("VeryNegative");
+        total += counts.get("VeryNegative");
+    }
+    if(counts.containsKey("Negative")) {
+        moodValue -= counts.get("Negative");
+        total += counts.get("Negative");
+    }
+    if(counts.containsKey("Neutral")) {
+        total += counts.get("Neutral");
+    }
+    if(counts.containsKey("Positive")) {
+        moodValue += counts.get("Positive");
+        total += counts.get("Positive");
+    }
+    if(counts.containsKey("VeryPositive")) {
+        moodValue += 2 * counts.get("VeryPositive");
+        total += counts.get("VeryPositive");
+    }
+
+    if(total &gt; 0) {
+        moodValue /= total;
+    }
+
+    String moodClass;
+    if(moodValue &gt; 0.05) {
+        moodClass = new String("pos");
+    }
+    else if(moodValue &lt; -0.05) {
+        moodClass = new String("neg");
+    }
+    else {
+        moodClass = new String("neu");
+    }
+
+    Map&lt;String, Object&gt; mood = new HashMap&lt;String, Object&gt;();
+    mood.put("moodValue", moodValue);
+    mood.put("moodClass", moodClass);
+    return mood;
+}</code></pre>
+</figure>
+<figure>
+<figcaption>ESWriterBolt.java</figcaption>
+<pre><code class="language-java">@Override
+public void execute(Tuple tuple) {
+    final Map&lt;String, Object&gt; item = (HashMap&lt;String, Object&gt;) tuple.getValueByField("item");
+    final String itemType = (String) tuple.getValueByField("period");
+    final Date date = (Date) tuple.getValueByField("date");
+
+    Map&lt;String, Object&gt; esItem = getESItem(item, date);
+    try {
+        IndexResponse response = client.prepareIndex(indexName, itemType)
+            .setSource(esItem)
+            .execute()
+            .actionGet();
+    } catch (Exception e) {
+        collector.fail(tuple);
+        log.warn("Index request failed ...");
+        log.warn(e.getMessage());
+        return;
+    }
+
+    collector.ack(tuple);
+}</code></pre>
+</figure>
+<h2>Versions</h2>
+<ul>
+  <li>Storm 0.9.1</li>
+  <li>Elasticsearch 1.1</li>
+  <li>Twitter4J</li>
+  <li>Stanford CoreNLP 3.5.2</li>
+</ul>
+<h2>References</h2>
+<ol>
+  <li><em><a href="https://storm.apache.org/">Apache Storm</a> is a free and open source distributed realtime computation system.</em></li>
+  <li>Manning, Christopher D., Surdeanu, Mihai, Bauer, John, Finkel, Jenny, Bethard, Steven J., and McClosky, David. 2014. <em>The <a href="https://stanfordnlp.github.io/CoreNLP/">Stanford CoreNLP</a> Natural Language Processing Toolkit. In Proceedings of 52nd Annual Meeting of the Association for Computational Linguistics: System Demonstrations, pp. 55-60.</em></li>
+</ol>
+
+    </article>
+  </main>
+  <footer class="site-footer">
+    <div>
+      <p><b>Andrii Gakhov</b>, Ph.D. · Berlin</p>
+      <p class="social"><a href="https://github.com/gakhov">GitHub</a><a href="https://www.linkedin.com/in/gakhov">LinkedIn</a><a href="https://x.com/gakhov">X</a><a href="https://www.slideshare.net/gakhov">SlideShare</a><a href="https://amazon.com/author/gakhov">Amazon author page</a></p>
+    </div>
+    <div>
+      <p><b>Impressum</b>: Andrii Gakhov · Eintrachtstr. 1 · 13187 Berlin</p>
+      <p><b>Privacy</b>: this site sets no cookies and loads no third-party content.</p>
+      <p>© 2014–2026 Andrii Gakhov</p>
+    </div>
+  </footer>
+</body>
+</html>

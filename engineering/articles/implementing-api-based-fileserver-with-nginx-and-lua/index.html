@@ -1,0 +1,491 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Implementing a Fileserver with Nginx and Lua · Andrii Gakhov</title>
+  <meta name="description" content="Using the power of Nginx it is easy to implement the quite complex logic of file upload with metadata and authorization support and without the need of any heavy application server. In this article, you can find the basic implementation of such Fileserver using Nginx and Lua only.">
+  <meta name="author" content="Andrii Gakhov">
+  <link rel="canonical" href="https://gakhov.com/engineering/articles/implementing-api-based-fileserver-with-nginx-and-lua/">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Implementing a Fileserver with Nginx and Lua">
+  <meta property="og:description" content="Using the power of Nginx it is easy to implement the quite complex logic of file upload with metadata and authorization support and without the need of any heavy application server. In this article, you can find the basic implementation of such Fileserver using Nginx and Lua only.">
+  <meta property="og:url" content="https://gakhov.com/engineering/articles/implementing-api-based-fileserver-with-nginx-and-lua/">
+  <meta property="og:image" content="https://gakhov.com/assets/images/gakhov.jpg">
+  <link rel="icon" href="/favicon.ico" sizes="any">
+  <link rel="apple-touch-icon" href="/assets/images/apple-touch-icon.png">
+  <link rel="stylesheet" href="/assets/css/gakhov.css?v=fca5655e">
+  <link rel="stylesheet" href="/assets/css/site.css?v=fca5655e">
+</head>
+<body>
+  <header class="site-header">
+    <a class="brand" href="/">Andrii Gakhov</a>
+    <nav class="nav" aria-label="Sections"><a href="/author/">Author</a><a href="/academic/">Academic</a><a href="/engineering/" aria-current="page">Engineering</a></nav>
+  </header>
+  <main>
+    <header class="article-head">
+      <p class="kicker"><a href="/engineering/articles/">Articles</a> · before 2018</p>
+      <h1>Implementing a Fileserver with Nginx and Lua</h1>
+      <p class="summary">Using the power of Nginx it is easy to implement the quite complex logic of file upload with metadata and authorization support and without the need of any heavy application server. In this article, you can find the basic implementation of such Fileserver using Nginx and Lua only.</p>
+    </header>
+    <p class="archived">Archived article, first published before 2018. Kept as it was written; some tools and
+    versions have moved on since.</p>
+    <article class="prose">
+<h3>Problem and Solution</h3>
+<p>We have a Restful API server that communicates with clients using <code>application/json</code> and provides advanced functionality for data management (mostly, textual). Every client is authenticated by a dedicated 3rd party authentication server and authorized by the API server in order to have an access to the requested resources. The end users get benefits from the API via client-side frontend application that provides rich user interface based on the data and functionality delivered by the API server at the backend.</p>
+<p>At some point, end users request the ability to manage (store, analyze and retrieve) files using the same client-side application and, consequently, same API.</p>
+<p>Therefore, additionally to the usual data management from the API, clients request:</p>
+<ul>
+  <li>allow to process <code>multipart/form-data</code> requests (that will be proxied from the <code>form</code> on the client-side application)</li>
+  <li>extract and handle file metadata</li>
+  <li>provide file storage and access</li>
+</ul>
+<p>Obviously, such functionality is out of the scope for the API and it's a natural decision to split it across 2 applications: API is used for meta file management and Fileserver takes care about actual files upload/download.</p>
+<p>Because we need to support authentication of clients and communicate with API for metadata, one of the immediate solutions is to have a real application server as a Fileserver (e.g. Flask or Django, since we use mainly Python) and direct upload/download requests from client to it. However, to have another application in the project sounds like a bit overkilling and could increase maintenance efforts in the future.</p>
+<p>This is why it was reasonable to look for another solution, and it seems we found it! With Nginx webserver (which we use anyway) it's quite easy and straightforward to implement exactly same logic very efficient using Lua scripting.</p>
+<h2>Nginx and Lua</h2>
+<p>Nginx is a free, open-source, high-performance HTTP server and reverse proxy, as well as an IMAP/POP3 proxy server. Nginx is known for its high performance, stability, rich feature set, simple configuration, and low resource consumption. Unlike traditional servers, Nginx doesn’t rely on threads to handle requests. Instead, it uses a much more scalable event-driven (asynchronous) architecture. This architecture uses small, but more importantly, predictable amounts of memory under load.</p>
+<p><a href="https://www.lua.org/">Lua</a> is a powerful, efficient, lightweight, embeddable scripting language. It supports procedural programming, object-oriented programming, functional programming, data-driven programming, and data description. Lua is dynamically typed, runs by interpreting bytecode with a register-based virtual machine, and has automatic memory management with incremental garbage collection, making it ideal for configuration, scripting, and rapid prototyping.</p>
+<p>The <a href="https://github.com/openresty/lua-nginx-module">Lua module</a> for Nginx <code>ngx_http_lua_module</code> embeds Lua into Nginx and by leveraging Nginx's subrequests, allows the integration of Lua threads into the Nginx event model.</p>
+<p>The various <code>*_by_lua_*</code> configuration directives serve as gateways to the Lua API within the <code>nginx.conf</code> file. In this article we will use <code>*_by_lua_block</code> to embed Lua code into Nginx as the most notable way to do so. There are dozens such blocks supported, but the top 3 are:</p>
+<ul>
+  <li><code>header_filter_by_lua_block</code> - uses Lua code to define an output header filter (e.g. for overriding or adding a response header).</li>
+  <li><code>access_by_lua_block</code> - acts as an access phase handler and executes Lua code for every request. as with other access phase handlers, access_by_lua will not run in subrequests.</li>
+  <li><code>content_by_lua_block</code> - acts as a "content handler" and executes Lua code for every request. Do not use this directive and other content handler directives (e.g. proxy_pass) in the same location.</li>
+</ul>
+<p>Nginx object is available in Lua as <code>ngx</code> and server variables are accessible as <code>ngx.var.{name}</code>, requested GET arguments - as <code>ngx.var.arg_{name}</code>, but unfortunately POST variables Nginx doesn't parse into variables automatically.</p>
+<p>We use Nginx 1.10.2 on Debian 8 server (from the <a href="https://www.dotdeb.org/">Dotdeb</a> repository) and some additional mоdules:</p>
+<pre><code class="language-bash">$ apt-get update
+$ apt-get install nginx
+$ apt-get install libnginx-mod-http-ndk libnginx-mod-http-lua
+$ apt-get install lua-cjson lua-penlight lua-filesystem</code></pre>
+<p>A lot of pure Lua libraries are provided by <a href="https://github.com/stevedonovan/Penlight">Penlight</a>. They cover such areas as input data handling (such as reading configuration files), functional programming (such as map, reduce, placeholder expressions, etc), and OS path management. We will use these modules to easily manipulate strings and files.</p>
+<h2>Architecture</h2>
+<p>First of all, let see how the user flow of our project should look like. Consider 2 main operations: Upload a file and Download a file.</p>
+<h3>Upload</h3>
+<figure>
+<img src="/assets/articles/api-based-fileserver/fileserver_upload.png" alt="Upload sequence diagram: the client POSTs to /_upload on Nginx, which checks the token with the auth server, creates metadata via the API and saves the file to storage" loading="lazy">
+</figure>
+<h3>Download</h3>
+<figure>
+<img src="/assets/articles/api-based-fileserver/fileserver_download.png" alt="Download sequence diagram between the client, Nginx, the auth server, the API and storage" loading="lazy">
+</figure>
+<p>If we translate that into Nginx configuration, the skeleton of our Fileserver server could look like:</p>
+<figure>
+<figcaption>fileserver_base_nginx.conf</figcaption>
+<pre><code class="language-nginx">lua_package_path '/opt/lua/?.lua;;';
+
+server {
+    listen 80;
+    server_name files.example.com;
+
+    access_log /var/log/nginx/access.files.log;
+    error_log /var/log/nginx/error.files.log;
+
+    location ^~ /_api {
+        rewrite ^/_api/(.*) /$1 break;
+        proxy_pass https://api.example.com;
+    }
+
+    location ^~ /_auth {
+        rewrite ^/_auth/(.*) /$1 break;
+        proxy_pass https://auth.example.com;
+    }
+
+    location ~ ^/_download/(.*)$ {
+        set $path /$1;
+        default_type 'application/json';
+
+        limit_except GET { deny all; }
+
+        ...
+    }
+
+    location = /_upload {
+        limit_except POST          { deny all; }
+
+        if ($http_content_type !~ "multipart/form-data") {
+            return 406;
+        }
+
+        lua_need_request_body off;
+        client_body_buffer_size    200M;
+        client_max_body_size       200M;
+
+        default_type 'application/json';
+
+        ...
+    }
+
+    location / {
+        access_log off;
+        log_not_found off;
+        deny all;
+    }
+}</code></pre>
+</figure>
+<p>where <code>_api</code> and <code>_auth</code> are just proxies to the API and authentication servers, appropriately.</p>
+<h2>User authentication</h2>
+<p>The first action that should be performed by the Fileserver is to ensure that request has been made by an authenticated client (we use <code>access_code</code> query parameter to identify users). It's enough that the user exists at this step, and the authorization will be done at the API level as it was before.</p>
+<p>Everything related to the authentication procedure could be kept away from the main logic and specified in the mentioned above <code>access_by_lua_block</code>:</p>
+<figure>
+<figcaption>fileserver_example_access_by_lua.lua</figcaption>
+<pre><code class="language-lua">access_by_lua_block {
+    local cjson = require("cjson")
+
+    -- check if user with access_token can we authenticated
+    function authenticate_user(access_token)
+        local params = {
+            method = ngx.HTTP_GET,
+            args = {
+                access_token = access_token
+            }
+        }
+
+        local res = ngx.location.capture("/_auth/access/check", params)
+        if not res or res.status ~= 200 then
+            return nil
+        end
+
+        return cjson.decode(res.body)
+    end
+
+    -- if user has no access_token, return 403 Forbidden
+    local access_token = ngx.var.arg_access_token
+    if not access_token then
+       return_http_forbidden("Forbidden", "Forbidden")
+    end
+
+    -- authenticate user
+    local credentials = authenticate_user(access_token)
+
+    -- if user can't be resolved, return 403 Forbidden
+    if not credentials or not credentials.data.user.id then
+        return_http_forbidden("Forbidden", "Forbidden")
+    end
+}</code></pre>
+</figure>
+<p>Note, the <code>access_by_lua_block</code> will be executed very early (right after Nginx access module) - before any other our lua block, so further we can assume that we deal with a real user.</p>
+<h2>Upload</h2>
+<p>The upload flow contains of the following 5 main steps:</p>
+<ul>
+  <li>receive the upload request</li>
+  <li>authenticate the user</li>
+  <li>extract metadata and store it in API</li>
+  <li>calculate the fullpath of the file in the storage</li>
+  <li>store file</li>
+</ul>
+<p>The actual code could be kept in <code>content_by_lua_block</code> as the most appropriate place for the main logic.</p>
+<p>First of all, we need to parse the multipart request. It's not so easy as it could be seen from the beginning since by default <code>nginx</code> doesn't extract POST variables and we have decided not to use custom nginx compilations (which could do so, but still, there will a problem with big files handling).</p>
+<p>The most common way how people suggest to handle such cases is to parse multipart forms by Lua in memory, but we can't use it since our forms contain files that are quite big to fit in the memory. So, we have to go with a <strong>streaming multipart parsing</strong>. The good choice is <code>resty.upload</code> module. The idea is to retrieve multipart request data from Nginx line-by-line and store its parts in memory or directly in filesystem based on their type.</p>
+<p>In our case, we allow to have only one file object under variable <code>file</code>, but the code will work for many files in the multipart request. All files will be stored in the filesystem as temporary files and all other inputs will be parsed directly to Lua table and, therefore, kept in memory.</p>
+<p>Our helper to parse such multipart input we store in <code>utils.lua</code> module:</p>
+<figure>
+<figcaption>fileserver_multipart_utils.lua</figcaption>
+<pre><code class="language-lua">local pathx = require("pl.path")
+local stringx = require("pl.stringx")
+local upload = require("resty.upload")
+
+local utils = {}
+
+--
+-- Extract variables from the Content-Disposition header
+--
+local function decode_content_disposition(value)
+    local result
+    local disposition_type, params = string.match(value, "([%w%-%._]+);(.+)")
+
+    if disposition_type then
+        result = {}
+        result.disposition_type = disposition_type
+        result.params = {}
+
+        if params then
+            for index, param in pairs(stringx.split(params, "; ")) do
+                key, value = param:match('([%w%.%-_]+)="(.+)"$')
+                if key then
+                   result.params[key] = value
+                end
+            end
+        end
+    end
+
+    return result
+end
+
+
+--
+-- Extract POST variables in a streaming way
+-- and store file object (with name "file") in a temporary
+-- file (it's filepath stores in the form_data.file.filepath)
+-- All.other form variables are fully store in form_data
+-- (we expect them to be small)
+--
+function utils.streaming_multipart_form()
+    local chunk_size = 4096
+    local form, err = upload:new(chunk_size)
+    if form == nil then
+        return nil, "Can't create upload form"
+    end
+
+    form:set_timeout(1000) -- 1 sec
+
+    local file = nil
+    local part_name = nil
+
+    local form_data = {}
+    while true do
+        local typ, res, err = form:read()
+        if not typ then
+            return nil, "Can't read uploaded form"
+        end
+
+        if typ == "header" then
+            local header_name = res[1]
+
+            if header_name == "Content-Disposition" then
+                local header_full = res[3]
+                local parsed_header = decode_content_disposition(header_full)
+                part_name = parsed_header.params.name
+                if form_data[part_name] == nil then
+                    form_data[part_name] = {}
+                end
+                form_data[part_name] = parsed_header.params
+
+                if parsed_header.params.filename then
+                    form_data[part_name]["fullpath"] = pathx.tmpname()
+                    file = io.open(form_data[part_name]["fullpath"], "w+")
+                end
+            elseif header_name == "Content-Type" then
+                local header_value = res[2]
+                if part_name then
+                    form_data[part_name]["content_type"] = header_value
+                end
+            end
+        elseif typ == "body" then
+            if file then
+                file:write(res)
+            elseif part_name then
+                form_data[part_name]["value"] = res
+            end
+        elseif typ == "part_end" then
+            if file then
+                file:close()
+            end
+            file = nil
+        elseif typ == "eof" then
+            break
+        end
+    end
+
+    return form_data
+
+end
+
+
+return utils</code></pre>
+</figure>
+<p>It's quite easy and straightforward how to call it from the <code>_upload</code> location:</p>
+<figure>
+<figcaption>fileserver_multipart_call_example.lua</figcaption>
+<pre><code class="language-lua">local helpers = require("utils")
+
+form_data, err = helpers.streaming_multipart_form()
+if form_data == nil then
+    return_http_internal_server_error("Server Error", err)
+end</code></pre>
+</figure>
+<aside>
+  <p>Important part to make it work is to specify <code>client_body_buffer_size</code> equal to <code>client_max_body_size</code>. Otherwise, if the client body is bigger than <code>client_body_buffer_size</code>, the nginx variable <code>$request_body</code> will be empty.</p>
+</aside>
+<p>As a result, we will have a Lua table <code>form</code> with all our variables from the form input, but for file objects instead of <code>value</code> key it will contain a <code>fullpath</code> key with the path of file in the temporary filesystem.</p>
+<p>As soon as we have our form parsed, we want to store the file's metadata by calling our existing API which also returns the expected file path on the permanent filesystem (usually, some kind of network file system).</p>
+<p>To call API we can issue a subrequest using <code>ngx.location.capture</code> with parameters, based on the form in the user's input:</p>
+<figure>
+<figcaption>fileserver_api_create_metadata.lua</figcaption>
+<pre><code class="language-lua">local cjson = require("cjson")
+
+data = {
+    status = "not_ready"
+}
+
+-- 'title' is the name of the part with text input
+if form.title and form.title.value then
+    data["title"] = form.title.value
+end
+
+-- 'file' is the name of the part with binary input
+if form.file and form.file.filename then
+    data["filename"] = form.file.filename
+end
+
+local params = {
+    method = ngx.HTTP_POST,
+    args = {
+        access_token = access_token
+    },
+    body = cjson.encode(data)
+}
+
+local res = ngx.location.capture("/_api/v1/file", params)
+if not res then
+    return_http_bad_gateway("Bad Gateway", "Can't create metadata")
+end
+
+local create_metadata_response = res.body
+if res and res.status ~= 201 then
+    ngx.status = res.status
+    ngx.print(create_metadata_response)
+    ngx.exit(res.status)
+end
+
+local file_metadata = cjson.decode(create_metadata_response)</code></pre>
+</figure>
+<aside>
+  <p>Note that subrequests issued by <code>ngx.location.capture</code> inherit all the request headers of the current request by default and that this may have unexpected side effects on the subrequest responses.</p>
+</aside>
+<p>If something goes wrong with metadata creation (e.g. invalid data, not authorized access), we just forward such output directly to the client and stop further processing.</p>
+<p>As soon as file officially "registered", we move it to the permanent filesystem and tell API that it is ready for download:</p>
+<figure>
+<figcaption>fileserver_store_file.lua</figcaption>
+<pre><code class="language-lua">local filex = require("pl.file")
+local dirx = require("pl.dir")
+local cjson = require("cjson")
+
+local file_fullpath = "/storage/files/" .. file_metadata.hash .. file_metadata.path
+
+-- ensure that subdirectories exist
+local file_fulldir = pathx.dirname(file_fullpath)
+dirx.makepath(file_fulldir)
+
+-- store tmp file from form variable `file` to its permanent position
+is_moved, err = filex.move(form.file.fullpath, file_fullpath)
+
+-- if file has been successfully moved, we can update its metadata
+-- to make it available for download
+if is_moved then
+    local params = {
+        method = ngx.HTTP_PUT,
+        args = {
+            access_token = access_token
+        },
+        body = cjson.encode({
+            status = "ready"
+        })
+    }
+
+    ngx.location.capture("/_api/v1/file/" .. file_metadata.id, params)
+end
+
+-- provide some headers with metadata
+ngx.header["X-File-Name"] = file_metadata.filename
+ngx.header["X-File-ID"] = file_metadata.id
+
+ngx.status = ngx.HTTP_CREATED
+ngx.print(create_metadata_response)
+ngx.exit(ngx.HTTP_CREATED)</code></pre>
+</figure>
+<h2>Download</h2>
+<p>The download flow is a bit simpler, but still contains some important steps:</p>
+<ul>
+  <li>authenticate the user</li>
+  <li>retrieve metadata of the file</li>
+  <li>retrieve the file and return it</li>
+</ul>
+<p>The authentication steps exactly the same as we have for the upload procedure. After authentication, we get extracted from the request <code>$path</code> (in lua accessible as <code>ngx.var.path</code>) and ask API for its metadata. At this step, we also ensure that it exists, ready to download and the user has access to it.</p>
+<figure>
+<figcaption>fileserver_locate_file.lua</figcaption>
+<pre><code class="language-lua">local search_by_path = {
+    filters = {
+        must = {
+            {
+                exact = {
+                    field = "path",
+                    values = {ngx.var.path}
+                }
+            },
+            {
+                exact = {
+                    field = "status",
+                    values = {"ready"}
+                }
+            }
+        }
+    },
+    size = 1
+}
+
+local params = {
+    method = ngx.HTTP_POST,
+    args = {
+        access_token = access_token
+    },
+    body = cjson.encode(search_by_path)
+}
+
+local res = ngx.location.capture("/_api/v1/search/files", params)
+if not res then
+    return_http_bad_gateway("Bad Gateway", "Can't search for the file")
+end
+
+local found = cjson.decode(res.body)
+if found.total &lt; 1 then
+    return_http_not_found("File Not Found", "File Not Found")
+end</code></pre>
+</figure>
+<p>As soon as file has been found, the metadata provides us with all necessary information about its location and we are ready to respond it to the user. Sometimes people recommend to read such file in Lua and return it to the user with <code>ngx.print</code> that is completely unsuitable for us due to potentially huge size of the files that will just crash Lua's virtual machine with error like <code>Lua VM crashed, reason: not enough memory</code>.</p>
+<p>This is why it's better to use existing functionality of Nginx as the very performant webserver and let it to respond with our file. To implement such functionality, we created a special <code>internal</code> named location (to prevent unauthorized access) that just serves requested static files from the desired directory.</p>
+<figure>
+<figcaption>fileserver_trigger_download.lua</figcaption>
+<pre><code class="language-lua">local file_metadata = found.results[1]
+
+if file_metadata.content_type then
+    ngx.header["Content-type"] = file_metadata.content_type
+end
+ngx.header["X-File-Name"] = file_metadata.name
+ngx.header["X-File-Path"] = file_metadata.path
+ngx.header["X-File-ID"] = file_metadata.id
+
+ngx.req.set_uri("/" .. file_metadata.hash  .. file_metadata.path)
+ngx.exec("@download_file", download_params)</code></pre>
+</figure>
+<p>The <code>@download_file</code> location is quite simple, but additionally we want to play with response headers to provide a real filename for download (on our filesystem all files are stored with unique generated names):</p>
+<figure>
+<figcaption>fileserver_nginx_download_file.conf</figcaption>
+<pre><code class="language-nginx">location @download_file {
+    internal;
+
+    root /storage/files/;
+    try_files $uri =404;
+
+    header_filter_by_lua_block {
+        ngx.header["Cache-Control"] = "no-cache"
+        ngx.header["Content-Disposition"] = "attachment; filename=\"" .. ngx.header["X-File-Name"] .. "\""
+    }
+}</code></pre>
+</figure>
+<p>That's it! Now we have a fully functional and very fast, but at the same time quite small Fileserver without any need to install heavy application servers that will require a lot of support.</p>
+<h2>How to use</h2>
+<h3>Upload a file</h3>
+<pre><code class="language-bash">curl -XPOST https://files.example.com/_upload?access_token={SOME_TOKEN} \
+   --form file=@/tmp/file.pdf\
+   --form title="Example title"\
+   -H "Content-Type: multipart/form-data"</code></pre>
+<h3>Download a file</h3>
+<pre><code class="language-bash">curl -XGET https://files.example.com/_download/723533/2338342189083057604.pdf?access_token={SOME_TOKEN}</code></pre>
+
+    </article>
+  </main>
+  <footer class="site-footer">
+    <div>
+      <p><b>Andrii Gakhov</b>, Ph.D. · Berlin</p>
+      <p class="social"><a href="https://github.com/gakhov">GitHub</a><a href="https://www.linkedin.com/in/gakhov">LinkedIn</a><a href="https://x.com/gakhov">X</a><a href="https://www.slideshare.net/gakhov">SlideShare</a><a href="https://amazon.com/author/gakhov">Amazon author page</a></p>
+    </div>
+    <div>
+      <p><b>Impressum</b>: Andrii Gakhov · Eintrachtstr. 1 · 13187 Berlin</p>
+      <p><b>Privacy</b>: this site sets no cookies and loads no third-party content.</p>
+      <p>© 2014–2026 Andrii Gakhov</p>
+    </div>
+  </footer>
+</body>
+</html>

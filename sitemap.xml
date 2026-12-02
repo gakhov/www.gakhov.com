@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>https://gakhov.com/</loc></url>
+  <url><loc>https://gakhov.com/author/</loc></url>
+  <url><loc>https://gakhov.com/academic/</loc></url>
+  <url><loc>https://gakhov.com/engineering/</loc></url>
+  <url><loc>https://gakhov.com/engineering/articles/</loc></url>
+  <url><loc>https://gakhov.com/engineering/talks/</loc></url>
+  <url><loc>https://gakhov.com/engineering/articles/big-data-books-recommendations/</loc></url>
+  <url><loc>https://gakhov.com/engineering/articles/twitter-analysis-for-strata-barcelona-2014-with-apache-spark-and-d3/</loc></url>
+  <url><loc>https://gakhov.com/engineering/articles/realtime-twitter-sentiment-analysis-with-storm-and-elasticsearch/</loc></url>
+  <url><loc>https://gakhov.com/engineering/articles/implementing-api-based-fileserver-with-nginx-and-lua/</loc></url>
+  <url><loc>https://gakhov.com/engineering/articles/automatic-terms-extraction-for-domain-specific-corpora/</loc></url>
+  <url><loc>https://gakhov.com/engineering/articles/quotient-filters/</loc></url>
+  <url><loc>https://gakhov.com/engineering/articles/find-turning-points-for-a-trajectory-in-python/</loc></url>
+  <url><loc>https://gakhov.com/engineering/articles/bloom-filters/</loc></url>
+  <url><loc>https://gakhov.com/engineering/articles/find-outliers-in-an-array/</loc></url>
+</urlset>

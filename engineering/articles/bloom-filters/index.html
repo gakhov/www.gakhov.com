@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Probabilistic data structures. Bloom filter · Andrii Gakhov</title>
+  <meta name="description" content="In the article we consider such popular implementation of a probabilistic set as Bloom filter, that can efficiently solve the problem of determining membership of some element in a large set of elements without the need to store every element and use many comparisons.">
+  <meta name="author" content="Andrii Gakhov">
+  <link rel="canonical" href="https://gakhov.com/engineering/articles/bloom-filters/">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Probabilistic data structures. Bloom filter">
+  <meta property="og:description" content="In the article we consider such popular implementation of a probabilistic set as Bloom filter, that can efficiently solve the problem of determining membership of some element in a large set of elements without the need to store every element and use many comparisons.">
+  <meta property="og:url" content="https://gakhov.com/engineering/articles/bloom-filters/">
+  <meta property="og:image" content="https://gakhov.com/assets/images/gakhov.jpg">
+  <link rel="icon" href="/favicon.ico" sizes="any">
+  <link rel="apple-touch-icon" href="/assets/images/apple-touch-icon.png">
+  <link rel="stylesheet" href="/assets/css/gakhov.css?v=fca5655e">
+  <link rel="stylesheet" href="/assets/css/site.css?v=fca5655e">
+</head>
+<body>
+  <header class="site-header">
+    <a class="brand" href="/">Andrii Gakhov</a>
+    <nav class="nav" aria-label="Sections"><a href="/author/">Author</a><a href="/academic/">Academic</a><a href="/engineering/" aria-current="page">Engineering</a></nav>
+  </header>
+  <main>
+    <header class="article-head">
+      <p class="kicker"><a href="/engineering/articles/">Articles</a> · before 2018</p>
+      <h1>Probabilistic data structures. Bloom filter</h1>
+      <p class="summary">In the article we consider such popular implementation of a probabilistic set as Bloom filter, that can efficiently solve the problem of determining membership of some element in a large set of elements without the need to store every element and use many comparisons.</p>
+    </header>
+    <p class="archived">Archived article, first published before 2018. Kept as it was written; some tools and
+    versions have moved on since.</p>
+    <article class="prose">
+<h3>The problem</h3>
+<p>Many everyday applications require determining membership of an element in a large set of elements. <em>Consider a problem when you develop an extension to protect users of your network from being hacked because of visiting a suspicious website. In this case, you manage a list of malware websites' URLs and every time user enters a new URL you need efficiently check it and decide whenever you allow or deny access to it.</em></p>
+<h3>Intuition</h3>
+<p>The <strong>simplest solution</strong> is to store all <strong>bad</strong> URLs and then search for the entered URL throw the list using your favourite search algorithm. Of course, it could have many optimization directions, but the main problem that you have to "store" them and the storage space will grow linearly within the number of elements you have. Also, search algorithms depend on the number of elements and take in average <math><mrow><mi>O</mi><mrow><mo>(</mo><mi>log</mi><mi>n</mi><mo>)</mo></mrow></mrow></math> comparisons (on pre-sorted data).</p>
+<p>But wait, <strong>do you really need to know exactly which URL from your list has been entered by the user or just want to know whenever it's <strong>good</strong> or <strong>bad</strong></strong>? It's enough to have a data structure where we don't need to store every element we know, but can fast determine whenever a new element <strong>in</strong> / <strong>not in</strong> the set using a <em>constant time</em> and that is <em>not dependent on the number of documents</em> in the set.</p>
+<p>The basic idea is to use a <strong>limited number of fingerprints</strong> for URLs and store only them. If fingerprints are small (smaller than the URL and, usually, just an integer), this will reduce the amount of space we need to store the set, but still, it will grow linearly ... To have this space also limited we need to find such functions for fingerprints that have limited range of output values (e.g. converts every URL into an integer in the interval <math><mrow><mo>[</mo><mn>0</mn><mo>,</mo><msup><mn>2</mn><mn>10</mn></msup><mo>)</mo></mrow></math>).</p>
+<p>Cool, but everything has its own price - if we limit the number of values in output (use shorted fingerprints), we likely to have a <strong>collision</strong> (<em>when different elements mapped to the same fingerprint</em>), because there are much more URLs than, for instance, <math><msup><mn>2</mn><mn>10</mn></msup></math>, so at some point we can find 2 different URLs that are mapped to the same single value. This is why we need to <em>use more than 1 function at the same time</em>, it will decrease the probability of such collision significantly, but it will require more space and number of comparisons. In the end, we just need to find our "golden mean" when the probability of the collision is less important than the space/speed issues.</p>
+<p>As soon as a new URL comes, you just need to compare the values of its fingerprints (which is limited number) and if all of them are in the known list, that you can say that the URL likely in the list, so is a <strong>bad</strong> URL.</p>
+<p>Above I just described the idea of the most popular probabilistic data structure - a Bloom Filter, but now let's go in more details.</p>
+<h2>Bloom Filter</h2>
+<p>Bloom filter has been proposed by Burton Howard Bloom in 1970. It is a space-efficient probabilistic data structure that implements a <strong>probabilistic set</strong> with 3 operations:</p>
+<ul>
+  <li><strong>add</strong> element into the set</li>
+  <li><strong>test</strong> whether an element <strong>is a member</strong> of the set</li>
+  <li><strong>test</strong> whether an element <strong>is not a member</strong> of the set</li>
+</ul>
+<p>Bloom filter can be described by 2 parameters:</p>
+<ul>
+  <li><math><mi>m</mi></math> - length of the filter(it is proportional to the expected number of elements <math><mi>n</mi></math>)</li>
+  <li><math><mi>k</mi></math> - number of different hash functions (it is assumed that <math><mi>k</mi></math> is much smaller than <math><mi>m</mi></math>)</li>
+</ul>
+<h2>Algorithm</h2>
+<p>Bloom filter is represented by a <strong>bit array</strong> of <math><mi>m</mi></math> bits. At the beginning all bits set to 0.</p>
+<p>To <strong>insert</strong> element into the filter, we calculate values of all <math><mi>k</mi></math> hash functions for the element and use their output values as indices in the array where we set bits to 1.</p>
+<p>To <strong>test</strong> if element is in the filter, we calculate all <math><mi>k</mi></math> hash functions for the element and check bits in all corresponding indices:</p>
+<ul>
+  <li>if <em>all</em> bits are set, then answer is <strong>"maybe"</strong></li>
+  <li>if at least 1 bit isn't set, then answer is <strong>"definitely not"</strong></li>
+</ul>
+<p>Time needed to insert or test elements is a fixed constant <math><mrow><mi>O</mi><mrow><mo>(</mo><mi>k</mi><mo>)</mo></mrow></mrow></math>, independent from the number of items already in the filter.</p>
+<p>Bloom filter <strong>doesn't store elements</strong> themselves (only their "fingerprints" from the hash functions) and require about 1 byte per stored data.</p>
+<h2>Example</h2>
+<p>Consider Bloom filter of 16 bits (m=16):</p>
+<figure>
+<img src="/assets/articles/bloom-filters/bloom_filter_1.png" alt="Empty Bloom filter: an array of 16 bits, all set to 0" loading="lazy">
+</figure>
+<p>As an example, consider 2 hash functions (<math><mrow><mi>k</mi><mo>=</mo><mn>2</mn></mrow></math>):<strong><a href="https://en.wikipedia.org/wiki/MurmurHash">MurmurHash3</a></strong> and <strong><a href="https://en.wikipedia.org/wiki/Fowler%E2%80%93Noll%E2%80%93Vo_hash_function">Fowler-Noll-Vo</a></strong> (to calculate the appropriate index, we divide result by mod 16)</p>
+<p>Now, let's <strong>add</strong> element <strong>ferret</strong> to the filter: <math><mrow><mtext>MurmurHash3(ferret)</mtext><mo>=</mo><mn>1</mn></mrow></math>, <math><mrow><mtext>FNV(ferret)</mtext><mo>=</mo><mn>11</mn></mrow></math>. Therefore, we need to set bits #1 and #11 in the filter:</p>
+<figure>
+<img src="/assets/articles/bloom-filters/bloom_filter_2.png" alt="Bloom filter after adding ferret: bits 1 and 11 are set" loading="lazy">
+</figure>
+<p><strong>Add</strong> element <strong>bernau</strong> to the filter: <math><mrow><mtext>MurmurHash3(bernau)</mtext><mo>=</mo><mn>4</mn></mrow></math>, <math><mrow><mtext>FNV(bernau)</mtext><mo>=</mo><mn>4</mn></mrow></math>. This is an example of a hash collision on the functions level (it's likely, because we project all possible values the hash functions can return to the really small segment <math><mrow><mo>[</mo><mn>0</mn><mo>,</mo><mn>15</mn><mo>]</mo></mrow></math>). So, we need to set only the bit #4:</p>
+<figure>
+<img src="/assets/articles/bloom-filters/bloom_filter_3.png" alt="Bloom filter after adding bernau: bit 4 is set as well" loading="lazy">
+</figure>
+<p>Now, let's <strong>test</strong> element <strong>berlin</strong>: <math><mrow><mtext>MurmurHash3(berlin)</mtext><mo>=</mo><mn>4</mn></mrow></math>, <math><mrow><mtext>FNV(berlin)</mtext><mo>=</mo><mn>12</mn></mrow></math>.Because the bit #12 is not set in the filter, we can conclude that <strong>berlin</strong> is <strong>definitely not in the set</strong>.</p>
+<p><strong>But that about element</strong>&nbsp;<strong>paris</strong>? Its hashes are <math><mrow><mtext>MurmurHash3(paris)</mtext><mo>=</mo><mn>11</mn></mrow></math>, <math><mrow><mtext>FNV(paris)</mtext><mo>=</mo><mn>4</mn></mrow></math>.If we check bits #4 and #11, they all set in the filter and we shell conclude that <strong>paris</strong>&nbsp;<strong>maybe in the set</strong>. This is an example of a <strong>false positive</strong> response, because we know that we didn't add <strong>paris</strong> to the filter and the appropriate bits were set independently by 2 different elements (bit #4 were set by <strong>bernau</strong> and bit #12 by <strong>ferret</strong>). Of course, the bigger the filter and number of hash functions, the harder to show such collision because its probability decreases.</p>
+<h2>Properties</h2>
+<ul>
+  <li><strong>False positives are possible.</strong> The situations as we saw above, when an element is not a member, but filter returns like it is a member. Fortunately, it's not too probable situation and we can even estimate it's probability:
+    <math display="block"><mrow><mi>P</mi><mrow><mo>(</mo><mi>e</mi><mo>∈</mo><mi>S</mi><mo stretchy="false">|</mo><mi>e</mi><mo>∉</mo><mi>S</mi><mo>)</mo></mrow><mo>≈</mo><msup><mrow><mo>(</mo><mn>1</mn><mo>−</mo><msup><mi>e</mi><mfrac><mrow><mi>k</mi><mi>n</mi></mrow><mrow><mi>m</mi></mrow></mfrac></msup><mo>)</mo></mrow><mi>k</mi></msup></mrow></math>
+  </li>
+  <li><strong>It's possible to tune probability of false positives responses.</strong> As we can see from the formula above, such probability depends on the choice of <math><mi>k</mi></math> and <math><mi>m</mi></math>.</li>
+  <li><strong>False negatives are not possible.</strong>Filter returns that an element isn't a member only if it's definitelly not a member:
+    <math display="block"><mrow><mi>P</mi><mrow><mo>(</mo><mi>e</mi><mo>∉</mo><mi>S</mi><mo stretchy="false">|</mo><mi>e</mi><mo>∈</mo><mi>S</mi><mo>)</mo></mrow><mo>=</mo><mn>0</mn></mrow></math>
+  </li>
+  <li><strong>Hash functions should be independent and uniformly distributed.</strong> In this way we randomize the hash values (set bits) uniformly in the filter and decrease probability of hash collisions on the functions level.</li>
+  <li><strong>Hash functions should be as fast as possible.</strong> We need to calculate all <math><mi>k</mi></math> functions each time we want to add a new element or test an element, therefor the faster the functions calculation, the faster our data structure can behave. The outcome: <strong>don't use cryptographic hash functions</strong>, e.g. sha1 and others.</li>
+</ul>
+<h2>Application</h2>
+<p><strong>Google BigTable</strong>, <strong>Apache HBase</strong> and <strong>Apache Cassandra</strong> use Bloom filters to reduce the disk lookups for non-existent rows or columns.</p>
+<p><strong>Medium</strong> uses Bloom filters to avoid recommending articles a user has previously read</p>
+<p><strong>Google Chrome</strong> web browser used to use a Bloom filter to identify malicious URLs (moved to PrefixSet, Issue <a href="https://bugs.chromium.org/p/chromium/issues/detail?id=71832">#71832</a>)</p>
+<p>The <strong>Squid Web Proxy Cache</strong> uses Bloom filters for cache digests</p>
+<h2>Problems</h2>
+<ul>
+  <li><strong>The basic Bloom filter doesn't support deletion.</strong></li>
+  <li><strong>Bloom filters work well when they fit in main memory</strong>
+    <ul>
+      <li>~1 byte per element (3x-4x times more for Counting Bloom filters, that support deletion)</li>
+    </ul>
+  </li>
+  <li><strong>What goes wrong when Bloom filters grow too big to fit in main memory?</strong>
+    <ul>
+      <li>On disks with rotating platters and moving heads, Bloom filters choke. A rotational disk performs only 100–200 (random) I/Os per second, and each Bloom filter operation requires multiple I/Os.</li>
+      <li>On flash-based solid-state drives, Bloom filters achieve only hundreds of operations per second in contrast to the order of a million per second in main memory.</li>
+    </ul>
+  </li>
+  <li>Buffering can help. However, buffering scales poorly as the Bloom-filter size increases compared to the in-memory buffer size, resulting in only a few buffered updates per flash page on average.</li>
+</ul>
+<h2>Variants</h2>
+<ul>
+  <li><strong>Attenuated Bloom filters</strong> use arrays of Bloom filters to store shortest path distance information</li>
+  <li><strong>Spectral Bloom filters</strong> extend the data structure to support estimates of frequencies</li>
+  <li><strong>Counting Bloom filters</strong> contain in each entry in the filter small counter instead of a single bit. This modification can easily support insertions and deletions by increments/decrements of the counters.</li>
+  <li><strong>Compressed Bloom filters</strong> can be easily adjusted to the desired tradeoff between size and false-positive rate</li>
+  <li><strong>Scalable Bloom filters</strong> can adapt dynamically to the number of elements stored, while assuring a maximum false-positive probability</li>
+  <li><strong>Bloom Filter Cascade</strong> implements filtering by cascading pipeline of Bloom filters</li>
+</ul>
+<h2>Open-source implementations in Python</h2>
+<ol>
+  <li><strong>pybloom</strong> - <em><a href="https://github.com/jaybaird/python-bloomfilter">A module that includes a Bloom Filter data structure along with an implementation of Scalable Bloom Filters</a>.</em></li>
+  <li><strong>pyreBloom</strong> - <em><a href="https://github.com/seomoz/pyreBloom">Provides Redis backed Bloom Filter using GETBIT and SETBIT</a>.</em></li>
+</ol>
+<h2>Read More</h2>
+<ol>
+  <li>Burton H. Bloom <em><a href="http://dmod.eu/deca/ft_gateway.cfm.pdf">Space/Time Trade-offs in Hash Coding with Allowable Errors</a>.</em> In Communications of the ACM (1970). Vol. 13 (7). Pp. 422-426</li>
+  <li><em><a href="https://en.wikipedia.org/wiki/Bloom_filter">Wikipedia page about Bloom Filter</a>.</em></li>
+  <li>Paulo Almeida et al. <em><a href="https://gsd.di.uminho.pt/members/cbm/ps/dbloom.pdf">Scalable Bloom Filters</a>.</em> In Information Processing Letters (2007). Vol. 101 (6). Pp. 255-261</li>
+  <li>Andrei Broder, Michael Mitzenmacher <em><a href="https://www.eecs.harvard.edu/~michaelm/postscripts/im2005b.pdf">Network Applications of Bloom Filters: A Survey</a>.</em> In Internet Mathematics (2004). Vol. 1 (4). Pp. 485-509</li>
+</ol>
+<p class="embed-link"><a href="https://www.slideshare.net/slideshow/embed_code/key/i6pe2KtOnSBdiK?startSlide=4">View the slides on SlideShare</a></p>
+
+    </article>
+  </main>
+  <footer class="site-footer">
+    <div>
+      <p><b>Andrii Gakhov</b>, Ph.D. · Berlin</p>
+      <p class="social"><a href="https://github.com/gakhov">GitHub</a><a href="https://www.linkedin.com/in/gakhov">LinkedIn</a><a href="https://x.com/gakhov">X</a><a href="https://www.slideshare.net/gakhov">SlideShare</a><a href="https://amazon.com/author/gakhov">Amazon author page</a></p>
+    </div>
+    <div>
+      <p><b>Impressum</b>: Andrii Gakhov · Eintrachtstr. 1 · 13187 Berlin</p>
+      <p><b>Privacy</b>: this site sets no cookies and loads no third-party content.</p>
+      <p>© 2014–2026 Andrii Gakhov</p>
+    </div>
+  </footer>
+</body>
+</html>

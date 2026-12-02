@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Engineering · Andrii Gakhov</title>
+  <meta name="description" content="Andrii Gakhov, software engineer: profile, open source, talks and archived articles on data processing and distributed systems.">
+  <meta name="author" content="Andrii Gakhov">
+  <link rel="canonical" href="https://gakhov.com/engineering/">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Engineering">
+  <meta property="og:description" content="Andrii Gakhov, software engineer: profile, open source, talks and archived articles on data processing and distributed systems.">
+  <meta property="og:url" content="https://gakhov.com/engineering/">
+  <meta property="og:image" content="https://gakhov.com/assets/images/gakhov.jpg">
+  <link rel="icon" href="/favicon.ico" sizes="any">
+  <link rel="apple-touch-icon" href="/assets/images/apple-touch-icon.png">
+  <link rel="stylesheet" href="/assets/css/gakhov.css?v=fca5655e">
+  <link rel="stylesheet" href="/assets/css/site.css?v=fca5655e">
+</head>
+<body>
+  <header class="site-header">
+    <a class="brand" href="/">Andrii Gakhov</a>
+    <nav class="nav" aria-label="Sections"><a href="/author/">Author</a><a href="/academic/">Academic</a><a href="/engineering/" aria-current="page">Engineering</a></nav>
+  </header>
+  <main>
+    <section class="intro">
+      <p class="kicker">Engineering</p>
+      <h1>Software engineering</h1>
+      <div class="prose-width">
+      <p>I build software that processes large amounts of data, and the distributed systems that carry it. I am CTO at ferret go GmbH, the community moderation, automation and analytics company in Germany.</p>
+      <p>My interests are software design, data processing and stream mining, probabilistic data structures, and the questions of time and consistency that every distributed system eventually has to answer.</p>
+      </div>
+    </section>
+    <section id="open-source">
+      <div class="section-head"><h2>Open source</h2><a href="https://github.com/gakhov">github.com/gakhov →</a></div>
+      <ul class="entries">
+        <li><span class="when"><a href="https://github.com/gakhov/pdsa">pdsa</a></span><div class="what"><p>Probabilistic data structures and algorithms in Python (Cython): Bloom filters, HyperLogLog, Count–Min Sketch, q-digest and more. The companion library of the PDSA book.</p></div></li>
+        <li><span class="when"><a href="https://github.com/gakhov/pycon-ua-2018">pycon-ua-2018</a></span><div class="what"><p>Notebooks of the PyCon UA 2018 talk “An Introduction to Time Series Forecasting with Python”.</p></div></li>
+        <li><span class="when"><a href="https://github.com/gakhov/cs-gh301">cs-gh301</a></span><div class="what"><p>Practical time series forecasting with Python: course material.</p></div></li>
+        <li><span class="when"><a href="https://github.com/gakhov/limonado.boilerplate">limonado</a></span><div class="what"><p>A Tornado-based boilerplate for API projects.</p></div></li>
+        <li><span class="when"><a href="https://github.com/gakhov/sbdc">sbdc</a></span><div class="what"><p>Segment-based document clustering pipeline.</p></div></li>
+      </ul>
+    </section>
+    <section id="talks">
+      <div class="section-head"><h2>Talks</h2><a href="/engineering/talks/">All 12 talks →</a></div>
+      <ul class="entries">
+        <li><span class="when">2020</span><div class="what">
+          <p class="title">Let&#x27;s start GraphQL: structure, behavior, and architecture</p><p class="meta">Berlin</p><p>How to start with GraphQL in a company with a Python stack and REST APIs: from the definition, via behaviour and data management, to the common architectural questions.</p><span class="links"><a href="https://www.slideshare.net/gakhov/lets-start-graphql-structure-behavior-and-architecture-234729286">Slides</a></span></div></li>
+        <li><span class="when">2019</span><div class="what">
+          <p class="title">Exceeding Classical: Probabilistic Data Structures in Data-Intensive Applications</p><p class="meta">EuroSciPy 2019, Bilbao</p><p>Five problems from different domains that probabilistic data structures solve efficiently: membership, counting unique elements, frequency and rank estimation in streams, and similarity.</p><span class="links"><a href="https://www.youtube.com/watch?v=ZhY7lqug5yo">Video</a><a href="https://www.slideshare.net/gakhov/exceeding-classical-probabilistic-data-structures-in-data-intensive-applications">Slides</a></span></div></li>
+        <li><span class="when">2019</span><div class="what">
+          <p class="title">Too Much Data? Just Sample, Just Hash, …</p><p class="meta">Pittsburgh Code &amp; Supply, May 2019</p><p>Probabilistic data structures are used by Spark SQL, Amazon Redshift and Google BigQuery: not just an academic topic.</p><span class="links"><a href="https://www.youtube.com/watch?v=kj-mkXLmJaU">Video</a></span></div></li>
+        <li><span class="when">2018</span><div class="what">
+          <p class="title">An Introduction to Time Series Forecasting with Python</p><p class="meta">PyCon UA 2018, Kharkiv</p><p>Basic theory without deep mathematics, different models, and practice with StatsModels, Prophet, scikit-learn and Keras.</p><span class="links"><a href="https://www.youtube.com/watch?v=QUC0fBJaduA">Video</a><a href="https://github.com/gakhov/pycon-ua-2018">Code</a></span></div></li>
+      </ul>
+    </section>
+    <section id="articles">
+      <div class="section-head"><h2>Articles</h2><a href="/engineering/articles/">Archive →</a></div>
+      <p class="muted small">Written between 2014 and 2019 and kept here as an archive.</p>
+      <ul class="entries">
+        <li><span class="when">2019</span><div class="what">
+          <p class="title"><a href="/engineering/articles/big-data-books-recommendations/">Books for Big Data and AI. How to start and where to go for software engineers.</a></p>
+          <p class="meta">After I have published a book that explains the algorithms of Big Data applications, I start getting questions and advice requests from people who want to extend their expertise to Big Data and AI problems. Where to start from? Which books to read? Since many software engineers thinking to shift to these hot domains, I found this topic very interesting and will try to explain my thought in an article so others could learn out of it as well. First of all, I would like to separate AI from Big Data. I have noticed that many people equate these two concepts. Let&#x27;s figure it out their responsibilities.</p></div></li>
+        <li><span class="when">2014</span><div class="what">
+          <p class="title"><a href="/engineering/articles/twitter-analysis-for-strata-barcelona-2014-with-apache-spark-and-d3/">Twitter analysis for Strata+Hadoop World (BCN, 2014) with Apache Spark and D3</a></p>
+          <p class="meta">Using the official hashtag #StrataHadoop, I&#x27;ve made a basic analysis of Twitter activity during the Strata+Hadoop World conference that was held on 19-21 November 2014 in Barcelona, Spain.</p></div></li>
+        <li><span class="when">2014</span><div class="what">
+          <p class="title"><a href="/engineering/articles/realtime-twitter-sentiment-analysis-with-storm-and-elasticsearch/">Realtime Twitter Sentiment Analysis with Storm and Elasticsearch</a></p>
+          <p class="meta">Twitter analysis becomes one of the most popular fields of research because of its solid usage by millions people across the globe. There are many interesting scientific and research problems were solved using the analysis how and that people tweet. In this article we want to show how easy could be build a simple processing flow that can show interesting statistics out of twitter data.</p></div></li>
+        <li><span class="when">before 2018</span><div class="what">
+          <p class="title"><a href="/engineering/articles/implementing-api-based-fileserver-with-nginx-and-lua/">Implementing a Fileserver with Nginx and Lua</a></p>
+          <p class="meta">Using the power of Nginx it is easy to implement the quite complex logic of file upload with metadata and authorization support and without the need of any heavy application server. In this article, you can find the basic implementation of such Fileserver using Nginx and Lua only.</p></div></li>
+        <li><span class="when">before 2018</span><div class="what">
+          <p class="title"><a href="/engineering/articles/automatic-terms-extraction-for-domain-specific-corpora/">An automatic terms extraction for Domain-specific corpora</a></p>
+          <p class="meta">Using simple frequency-based methods, such as Domain Specificity method and Domain-Specific TF-IDF, it is possible to automatically extract and score terms for given domain-specific corpus. In this article, we will use Python and its ecosystem to illustrate such methods in action.</p></div></li>
+        <li><span class="when">before 2018</span><div class="what">
+          <p class="title"><a href="/engineering/articles/quotient-filters/">Probabilistic data structures. Quotient filter</a></p>
+          <p class="meta">In this article, we continue our acquaintance with implementations of probabilistic sets and consider a modern successor of the Bloom filter that is called Quotient filter. Such data structures can effectively work in situations when we need to handle billions of elements and have optimized memory access.</p></div></li>
+        <li><span class="when">before 2018</span><div class="what">
+          <p class="title"><a href="/engineering/articles/find-turning-points-for-a-trajectory-in-python/">A Simple Way to Find Turning points for a Trajectory with Python</a></p>
+          <p class="meta">Using Ramer-Douglas-Peucker algorithm (or RDP) that provides piecewise approximations, construct an approximated trajectory and find &quot;valuable&quot; turning points.</p></div></li>
+        <li><span class="when">before 2018</span><div class="what">
+          <p class="title"><a href="/engineering/articles/bloom-filters/">Probabilistic data structures. Bloom filter</a></p>
+          <p class="meta">In the article we consider such popular implementation of a probabilistic set as Bloom filter, that can efficiently solve the problem of determining membership of some element in a large set of elements without the need to store every element and use many comparisons.</p></div></li>
+        <li><span class="when">before 2018</span><div class="what">
+          <p class="title"><a href="/engineering/articles/find-outliers-in-an-array/">A Simple Way to Find Outliers in an array with Python</a></p>
+          <p class="meta">Using a basic definition of an outlier we can write a simple Python function to detect such values and highlight them on a plot.</p></div></li>
+      </ul>
+    </section>
+  </main>
+  <footer class="site-footer">
+    <div>
+      <p><b>Andrii Gakhov</b>, Ph.D. · Berlin</p>
+      <p class="social"><a href="https://github.com/gakhov">GitHub</a><a href="https://www.linkedin.com/in/gakhov">LinkedIn</a><a href="https://x.com/gakhov">X</a><a href="https://www.slideshare.net/gakhov">SlideShare</a><a href="https://amazon.com/author/gakhov">Amazon author page</a></p>
+    </div>
+    <div>
+      <p><b>Impressum</b>: Andrii Gakhov · Eintrachtstr. 1 · 13187 Berlin</p>
+      <p><b>Privacy</b>: this site sets no cookies and loads no third-party content.</p>
+      <p>© 2014–2026 Andrii Gakhov</p>
+    </div>
+  </footer>
+</body>
+</html>

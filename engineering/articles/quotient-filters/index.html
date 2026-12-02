@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Probabilistic data structures. Quotient filter · Andrii Gakhov</title>
+  <meta name="description" content="In this article, we continue our acquaintance with implementations of probabilistic sets and consider a modern successor of the Bloom filter that is called Quotient filter. Such data structures can effectively work in situations when we need to handle billions of elements and have optimized memory access.">
+  <meta name="author" content="Andrii Gakhov">
+  <link rel="canonical" href="https://gakhov.com/engineering/articles/quotient-filters/">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Probabilistic data structures. Quotient filter">
+  <meta property="og:description" content="In this article, we continue our acquaintance with implementations of probabilistic sets and consider a modern successor of the Bloom filter that is called Quotient filter. Such data structures can effectively work in situations when we need to handle billions of elements and have optimized memory access.">
+  <meta property="og:url" content="https://gakhov.com/engineering/articles/quotient-filters/">
+  <meta property="og:image" content="https://gakhov.com/assets/images/gakhov.jpg">
+  <link rel="icon" href="/favicon.ico" sizes="any">
+  <link rel="apple-touch-icon" href="/assets/images/apple-touch-icon.png">
+  <link rel="stylesheet" href="/assets/css/gakhov.css?v=fca5655e">
+  <link rel="stylesheet" href="/assets/css/site.css?v=fca5655e">
+</head>
+<body>
+  <header class="site-header">
+    <a class="brand" href="/">Andrii Gakhov</a>
+    <nav class="nav" aria-label="Sections"><a href="/author/">Author</a><a href="/academic/">Academic</a><a href="/engineering/" aria-current="page">Engineering</a></nav>
+  </header>
+  <main>
+    <header class="article-head">
+      <p class="kicker"><a href="/engineering/articles/">Articles</a> · before 2018</p>
+      <h1>Probabilistic data structures. Quotient filter</h1>
+      <p class="summary">In this article, we continue our acquaintance with implementations of probabilistic sets and consider a modern successor of the Bloom filter that is called Quotient filter. Such data structures can effectively work in situations when we need to handle billions of elements and have optimized memory access.</p>
+    </header>
+    <p class="archived">Archived article, first published before 2018. Kept as it was written; some tools and
+    versions have moved on since.</p>
+    <article class="prose">
+<p>We continue to discover a problem of approximate membership and if you miss the <a href="/engineering/articles/bloom-filters/">Bloom filter article</a>, you might like to read it first.</p>
+<p>One of the main limitations of Bloom filters that we mentioned <a href="/engineering/articles/bloom-filters/">early</a> was significantly bad performance when your data doesn't pass into main memory (filter is too big). Of course, one can use a disk to store some parts of the filter. But remember, to add or test elements in Bloom filter we need to perform as many <strong><em>random</em></strong> accesses as we have hash function, which is fast enough in the memory, but not on your HDD (on SSD it's a bit faster, but still not so good). So, if you need to be able to store a lot of elements, prepare enough memory ...</p>
+<p>But that if we can change the storage algorithm to store all data related to one element really close with the need to have <strong>random access only once</strong>. Sounds good, the approach is to use only <strong>one</strong> hash function, but then we need to deal with high collision probability. Quite smart solution is known as <strong>Quotient filter</strong>.</p>
+<h2>Quotient filter</h2>
+<p>Quotient filter was introduced by Michael Bender et al. in 2011. It is a space-efficient probabilistic data structure that implements a probabilistic set with 4 operations:</p>
+<ul>
+  <li><strong>add</strong> element into the set</li>
+  <li><strong>delete</strong> element from the set</li>
+  <li><strong>test</strong> whether an element <strong>is a member</strong> of the set</li>
+  <li><strong>test</strong> whether an element <strong>is not a member</strong> of the set</li>
+</ul>
+<p>Quotient filter can be described by 2 parameters:</p>
+<ul>
+  <li><math><mi>p</mi></math> - size (in bits) for fingerprints</li>
+  <li>1 hash function that generates such fingerprints</li>
+</ul>
+<p>Quotient filter doesn't store the element itself, an only p-bit fingerprint is stored.</p>
+<p>Quotient filter is represented as a <strong>compact open hash table</strong> with <math><mrow><mi>m</mi><mo>=</mo><msup><mn>2</mn><mi>q</mi></msup></mrow></math> buckets. The hash table employs quotienting, a technique suggested by D. Knuth:</p>
+<ul>
+  <li>the fingerprint <math><mi>f</mi></math> is partitioned into:
+    <ul>
+      <li>the <math><mi>r</mi></math> <strong>least significant bits</strong> (<math><mrow><msub><mi>f</mi><mi>r</mi></msub><mo>=</mo><mi>f</mi><mo>mod</mo><msup><mn>2</mn><mi>r</mi></msup></mrow></math>, the remainder)</li>
+      <li>the <math><mrow><mi>q</mi><mo>=</mo><mi>p</mi><mo>−</mo><mi>r</mi></mrow></math> <strong>most significant bits</strong> (<math><mrow><msub><mi>f</mi><mi>q</mi></msub><mo>=</mo><mo>⌊</mo><mfrac><mrow><mi>f</mi></mrow><mrow><msup><mn>2</mn><mi>r</mi></msup></mrow></mfrac><mo>⌋</mo></mrow></math>, the quotient)</li>
+    </ul>
+  </li>
+</ul>
+<p>The remainder is stored in a <strong>bucket</strong> indexed by the quotient. Each bucket contains 3 bits, all 0 at the beginning: <strong>is_occupied</strong>, <strong>is_continuation</strong>, <strong>is_shifted</strong>.</p>
+<figure>
+<img src="/assets/articles/quotient-filters/quotient_filter_1.png" alt="Quotient filter buckets, each with is_occupied, is_continuation and is_shifted bits and a remainder slot" loading="lazy">
+</figure>
+<p>If two fingerprints <math><mi>f</mi></math> and <math><msup><mi>f</mi><mo>′</mo></msup></math> have the same quotient (<math><mrow><msub><mi>f</mi><mi>q</mi></msub><mo>=</mo><msubsup><mi>f</mi><mi>q</mi><mo>′</mo></msubsup></mrow></math>) - it is a <strong>soft collision</strong>. All remainders of fingerprints with the same quotient are stored <em>contiguously</em> in a <strong>run</strong>.</p>
+<p>If necessary, a remainder is <strong>shifted</strong> forward from its original location and stored in a subsequent bucket, wrapping around at the end of the array.</p>
+<ul>
+  <li><strong>is_occupied</strong> is set when the bucket <math><mi>j</mi></math> is the canonical bucket (<math><mrow><msub><mi>f</mi><mi>q</mi></msub><mo>=</mo><mi>j</mi></mrow></math>) for some fingerprint <math><mi>f</mi></math>, stored (somewhere) in the filter</li>
+  <li><strong>is_continuation</strong> is set when the bucket is occupied but not by the first remainder in a run</li>
+  <li><strong>is_shifted</strong> is set when the remainder in the bucket is not in its canonical bucket</li>
+</ul>
+<figure>
+<img src="/assets/articles/quotient-filters/quotient_filter_2.png" alt="Quotient filter buckets with metadata bits and remainders a to e forming a run" loading="lazy">
+</figure>
+<h2>Algorithm</h2>
+<h3>To <strong>test</strong> an element</h3>
+<ul>
+  <li>Apply the hash function the to element and calculate fingerprint <math><mi>f</mi></math>.</li>
+  <li>Calculate quotient <math><msub><mi>f</mi><mi>q</mi></msub></math> and remainder <math><msub><mi>f</mi><mi>r</mi></msub></math> for the fingerprint <math><mi>f</mi></math>.</li>
+  <li>If bucket <math><msub><mi>f</mi><mi>q</mi></msub></math> is <strong>not occupied</strong>, then the element <strong>definitely not in the filter</strong>.</li>
+  <li>If bucket <math><msub><mi>f</mi><mi>q</mi></msub></math> is <strong>occupied</strong>:
+    <ul>
+      <li>starting with bucket <math><msub><mi>f</mi><mi>q</mi></msub></math>, scan left to locate bucket without set <strong>is_shifted</strong> bit.</li>
+      <li>scan right with running count (<strong>is_occupied</strong>: +1, <strong>is_continuation</strong>: -1) until the running count reaches 0 - when it's the quotient's <strong>run</strong>.</li>
+      <li>compare the stored remainder in each bucket in the quotient's run with <math><msub><mi>f</mi><mi>r</mi></msub></math></li>
+      <li>if found, than element is <strong>(probably) in the filter</strong>, else - <strong>it is definitely not in the filter</strong>.</li>
+    </ul>
+  </li>
+</ul>
+<h3>To <strong>add</strong> an element</h3>
+<ul>
+  <li>Apply the hash function the to element and calculate fingerprint <math><mi>f</mi></math>.</li>
+  <li>Calculate quotient <math><msub><mi>f</mi><mi>q</mi></msub></math> and remainder <math><msub><mi>f</mi><mi>r</mi></msub></math> for the fingerprint <math><mi>f</mi></math>.</li>
+  <li>Follow a path similar to <strong>test</strong> procedure until certain that the fingerprint is definitely not in the filter</li>
+  <li>Choose bucket in the current run by keeping the sorted order and insert remainder <math><msub><mi>f</mi><mi>r</mi></msub></math> (set <strong>is_occupied</strong> bit)</li>
+  <li>Shift forward all remainders at or after the chosen bucket and update the buckets' bits.</li>
+</ul>
+<h2>Example</h2>
+<p>Consider Quotient filter with quotient size <math><mrow><mi>q</mi><mo>=</mo><mn>3</mn></mrow></math> and 32-bit signed MurmurHash3 as <math><mi>h</mi></math>.</p>
+<figure>
+<img src="/assets/articles/quotient-filters/quotient_filter_3.png" alt="Empty quotient filter with 8 buckets (q = 3)" loading="lazy">
+</figure>
+<p><strong>Add</strong> elements <strong>amsterdam</strong>, <strong>berlin</strong>, <strong>london</strong>:</p>
+<ul>
+  <li><math><mrow><msub><mi>f</mi><mi>q</mi></msub><mrow><mo>(</mo><mtext>amsterdam</mtext><mo>)</mo></mrow><mo>=</mo><mn>1</mn></mrow></math>, <math><mrow><msub><mi>f</mi><mi>r</mi></msub><mrow><mo>(</mo><mtext>amsterdam</mtext><mo>)</mo></mrow><mo>=</mo><mn>164894540</mn></mrow></math></li>
+  <li><math><mrow><msub><mi>f</mi><mi>q</mi></msub><mrow><mo>(</mo><mtext>berlin</mtext><mo>)</mo></mrow><mo>=</mo><mn>4</mn></mrow></math>, <math><mrow><msub><mi>f</mi><mi>r</mi></msub><mrow><mo>(</mo><mtext>berlin</mtext><mo>)</mo></mrow><mo>=</mo><mo>−</mo><mn>89622902</mn></mrow></math></li>
+  <li><math><mrow><msub><mi>f</mi><mi>q</mi></msub><mrow><mo>(</mo><mtext>london</mtext><mo>)</mo></mrow><mo>=</mo><mn>7</mn></mrow></math>, <math><mrow><msub><mi>f</mi><mi>r</mi></msub><mrow><mo>(</mo><mtext>london</mtext><mo>)</mo></mrow><mo>=</mo><mn>232552816</mn></mrow></math></li>
+</ul>
+<p>Insertion at this stage is easy since all canonical slots are not occupied. We just store our reminder in their canonical slots.</p>
+<figure>
+<img src="/assets/articles/quotient-filters/quotient_filter_4.png" alt="Quotient filter after adding amsterdam, berlin and london to buckets 1, 4 and 7" loading="lazy">
+</figure>
+<p><strong>Add</strong> element <strong>madrid</strong>: <math><mrow><msub><mi>f</mi><mi>q</mi></msub><mrow><mo>(</mo><mtext>madrid</mtext><mo>)</mo></mrow><mo>=</mo><mn>1</mn></mrow></math>, <math><mrow><msub><mi>f</mi><mi>r</mi></msub><mrow><mo>(</mo><mtext>madrid</mtext><mo>)</mo></mrow><mo>=</mo><mn>249059682</mn></mrow></math>.</p>
+<p>The canonical slot <strong>1</strong> is already occupied. The shifted and continuation bits are not set, so we are at the beginning of the cluster which is also the run's start.</p>
+<p>The reminder <math><mrow><msub><mi>f</mi><mi>r</mi></msub><mrow><mo>(</mo><mtext>madrid</mtext><mo>)</mo></mrow></mrow></math> is strongly bigger than the existing reminder, so it should be shifted right into the next available slot <strong>2</strong> and <strong>shifted bit</strong> and <strong>continuation bit</strong> should be set (but not the occupied bit, because it pertain to the slot, not the contained reminder).</p>
+<figure>
+<img src="/assets/articles/quotient-filters/quotient_filter_5.png" alt="Quotient filter after adding madrid: its remainder is shifted into bucket 2" loading="lazy">
+</figure>
+<p><strong>Add</strong> element <strong>ankara</strong>: <math><mrow><msub><mi>f</mi><mi>q</mi></msub><mrow><mo>(</mo><mtext>ankara</mtext><mo>)</mo></mrow><mo>=</mo><mn>2</mn></mrow></math>, <math><mrow><msub><mi>f</mi><mi>r</mi></msub><mrow><mo>(</mo><mtext>ankara</mtext><mo>)</mo></mrow><mo>=</mo><mn>62147742</mn></mrow></math>.</p>
+<p>The canonical slot <strong>2</strong> is not occupied, but already in use. So, the <math><mrow><msub><mi>f</mi><mi>r</mi></msub><mrow><mo>(</mo><mtext>ankara</mtext><mo>)</mo></mrow></mrow></math> should be shifted right into the nearest available slot <strong>3</strong> and its <strong>shifted bit</strong> should be set. In addition, we need to flag the canonical slot <strong>2</strong> as occupied by setting the <strong>occupied bit</strong>.</p>
+<figure>
+<img src="/assets/articles/quotient-filters/quotient_filter_6.png" alt="Quotient filter after adding ankara: its remainder is shifted into bucket 3 and bucket 2 is marked occupied" loading="lazy">
+</figure>
+<p><strong>Add</strong> element <strong>abu dhabi</strong>: <math><mrow><msub><mi>f</mi><mi>q</mi></msub><mrow><mo>(</mo><mtext>abu dhabi</mtext><mo>)</mo></mrow><mo>=</mo><mn>1</mn></mrow></math>, <math><mrow><msub><mi>f</mi><mi>r</mi></msub><mrow><mo>(</mo><mtext>abu dhabi</mtext><mo>)</mo></mrow><mo>=</mo><mo>−</mo><mn>265307463</mn></mrow></math>.</p>
+<p>The canonical slot <strong>1</strong> is already occupied. The shifted and continuation bits are not set, so we are at the beginning of the cluster which is also the run's start.</p>
+<p>The reminder <math><mrow><msub><mi>f</mi><mi>r</mi></msub><mrow><mo>(</mo><mtext>abu dhabi</mtext><mo>)</mo></mrow></mrow></math> is strongly smaller than the existing reminder, so all reminders in slot <strong>1</strong> should be shifted right and flagged as <strong>continuation</strong> and <strong>shifted</strong>.</p>
+<p>If shifting affects reminders from other runs/clusters, we also shift them right and set <strong>shifted bits</strong> (and mirror the <strong>continuation bits</strong> if they are set there).</p>
+<figure>
+<img src="/assets/articles/quotient-filters/quotient_filter_7.png" alt="Quotient filter after adding abu dhabi: remainders in buckets 1 to 5 are shifted right" loading="lazy">
+</figure>
+<p><strong>Test</strong> element <strong>ferret</strong>: <math><mrow><msub><mi>f</mi><mi>q</mi></msub><mrow><mo>(</mo><mtext>ferret</mtext><mo>)</mo></mrow><mo>=</mo><mn>1</mn></mrow></math>, <math><mrow><msub><mi>f</mi><mi>r</mi></msub><mrow><mo>(</mo><mtext>ferret</mtext><mo>)</mo></mrow><mo>=</mo><mn>122150710</mn></mrow></math>.</p>
+<p>The canonical slot <strong>1</strong> is already occupied and it's the start of the run. Iterate through the run and compare <math><mrow><msub><mi>f</mi><mi>r</mi></msub><mrow><mo>(</mo><mtext>ferret</mtext><mo>)</mo></mrow></mrow></math> with existing reminders until we found the match, found a reminder that is strongly bigger, or hit the run's end.</p>
+<p>We start from slot <strong>1</strong> which reminder is smaller, so we continue to slot <strong>2</strong>. Reminder in the slot <strong>2</strong> is already bigger than <math><mrow><msub><mi>f</mi><mi>r</mi></msub><mrow><mo>(</mo><mtext>ferret</mtext><mo>)</mo></mrow></mrow></math>, so we conclude that <strong>ferret</strong> is <strong>definitely not in the filter</strong>.</p>
+<figure>
+<img src="/assets/articles/quotient-filters/quotient_filter_8.png" alt="Testing ferret: scanning the run that starts at bucket 1" loading="lazy">
+</figure>
+<p><strong>Test</strong> element <strong>berlin</strong>: <math><mrow><msub><mi>f</mi><mi>q</mi></msub><mrow><mo>(</mo><mtext>berlin</mtext><mo>)</mo></mrow><mo>=</mo><mn>4</mn></mrow></math>, <math><mrow><msub><mi>f</mi><mi>r</mi></msub><mrow><mo>(</mo><mtext>berlin</mtext><mo>)</mo></mrow><mo>=</mo><mo>−</mo><mn>89622902</mn></mrow></math>.</p>
+<p>The canonical slot <strong>4</strong> is already occupied, but <strong>shifted bit</strong> is set, so the run for which it is canonical slot exists, but is shifted right.</p>
+<p>First, we need to find a run corresponding to the canonical slot <strong>4</strong> in the current cluster., so we scan left and count occupied slots. There are 2 occupied slots found (indices <strong>1</strong> and <strong>2</strong>), therefore our run is the 3rd in the cluster and we can scan right until we found it (count slots with not set <strong>continuation bit</strong>).</p>
+<p>Our run starts in the slot <strong>5</strong> and we start comparing <math><mrow><msub><mi>f</mi><mi>r</mi></msub><mrow><mo>(</mo><mtext>berlin</mtext><mo>)</mo></mrow></mrow></math> with existing values and found exact match, so we can conclude that <strong>berlin</strong> is <strong>probably in the filter</strong>.</p>
+<figure>
+<img src="/assets/articles/quotient-filters/quotient_filter_9.png" alt="Testing berlin: its run is found shifted to bucket 5" loading="lazy">
+</figure>
+<h2>Properties</h2>
+<ul>
+  <li><strong>False positives are possible.</strong> The situations when an element is not a member, but filter returns like it is a member. Fortunately, it's not too probable situation and we can even estimate it's probability:
+    <math display="block"><mrow><mi>P</mi><mrow><mo>(</mo><mi>e</mi><mo>∈</mo><mi>S</mi><mo stretchy="false">|</mo><mi>e</mi><mo>∉</mo><mi>S</mi><mo>)</mo></mrow><mo>≤</mo><mfrac><mrow><mn>1</mn></mrow><mrow><msup><mn>2</mn><mi>r</mi></msup></mrow></mfrac></mrow></math>
+  </li>
+  <li><strong>It's possible to tune probability of false positives responses.</strong> As we can see from the formula above, such probability depends on the size of the fingerprint's reminder.</li>
+  <li><strong>False negatives are not possible.</strong> Filter returns that an element isn't a member only if it's definitely not a member:
+    <math display="block"><mrow><mi>P</mi><mrow><mo>(</mo><mi>e</mi><mo>∉</mo><mi>S</mi><mo stretchy="false">|</mo><mi>e</mi><mo>∈</mo><mi>S</mi><mo>)</mo></mrow><mo>=</mo><mn>0</mn></mrow></math>
+  </li>
+  <li>Hash function should generate <strong>uniformly distributed fingerprints</strong>.</li>
+  <li>The length of most runs is <math><mrow><mi>O</mi><mrow><mo>(</mo><mn>1</mn><mo>)</mo></mrow></mrow></math> and it is highly likely that all runs have length <math><mrow><mi>O</mi><mrow><mo>(</mo><mi>log</mi><mi>m</mi><mo>)</mo></mrow></mrow></math></li>
+  <li>Quotient filter efficient for large number of elements (~1B for 64-bit hash function)</li>
+</ul>
+<h2>Quotient filter vs. Bloom filter</h2>
+<ul>
+  <li>Quotient filters are about <strong>20% bigger</strong> than Bloom filters, but <strong>faster</strong> because each access requires evaluating only <strong>a single hash function</strong>.</li>
+  <li>Results of comparison of in-RAM performance (M. Bender et al.):
+    <ul>
+      <li><strong>inserts</strong>. BF: 690 000 inserts per second, QF: 2 400 000 insert per second</li>
+      <li><strong>lookups</strong>. BF: 1 900 000 lookups per second, QF: 2 000 000 lookups per second</li>
+    </ul>
+  </li>
+  <li>Lookups in Quotient filters incur a single cache miss, as opposed to at least two in expectation for a Bloom filter.</li>
+  <li>Two Quotient Filters can be efficiently merged without affecting their false positive rates. This is not possible with Bloom filters.</li>
+  <li>Quotient filters support deletion.</li>
+</ul>
+<h2>Open-source implementations</h2>
+<ol>
+  <li><em><a href="https://github.com/vedantk/quotient-filter"><strong>Quotient filter</strong> in-memory implementation written in C</a>.</em></li>
+  <li><em><a href="https://github.com/dsx724/php-quotient-filter"><strong>Quotient filter</strong> implementation in pure PHP</a>.</em></li>
+  <li><em><a href="https://github.com/bucaojit/QuotientFilter"><strong>Quotient filter</strong> in-memory implementation in Java</a>.</em></li>
+</ol>
+<h2>Read More</h2>
+<ol>
+  <li>Burton H. Bloom <em><a href="http://dmod.eu/deca/ft_gateway.cfm.pdf">Space/Time Trade-offs in Hash Coding with Allowable Errors</a>.</em> In Communications of the ACM (1970). Vol. 13 (7). Pp. 422-426</li>
+  <li>Michael A. Bender et al. <em><a href="https://static.usenix.org/events/hotstorage11/tech/final_files/Bender.pdf">Don't Thrash: How to Cache your Hash on Flash</a>.</em> 3rd USENIX Workshop HotStorage'11, June 14-17, 2011</li>
+  <li>Michael A. Bender et al. <em><a href="https://arxiv.org/pdf/1208.0290.pdf">Don't Thrash: How to Cache Your Hash on Flash</a>.</em> In Proceedings of the VLDB Endowment (2012), Vol. 5 (11). Pp. 1627-1637</li>
+  <li><em><a href="https://en.wikipedia.org/wiki/Quotient_filter">Wikipedia page about Quotient filter</a>.</em></li>
+  <li>Sourav Dutta et al. <em><a href="https://arxiv.org/pdf/1208.0290.pdf">Streaming Quotient Filter: A Near Optimal Approximate Duplicate Detection Approach for Data Streams</a>.</em> In Proceedings of the VLDB Endowment (2013), Vol. 6 (8). Pp. 589-600</li>
+</ol>
+<p class="embed-link"><a href="https://www.slideshare.net/slideshow/embed_code/key/i6pe2KtOnSBdiK?startSlide=15">View the slides on SlideShare</a></p>
+
+    </article>
+  </main>
+  <footer class="site-footer">
+    <div>
+      <p><b>Andrii Gakhov</b>, Ph.D. · Berlin</p>
+      <p class="social"><a href="https://github.com/gakhov">GitHub</a><a href="https://www.linkedin.com/in/gakhov">LinkedIn</a><a href="https://x.com/gakhov">X</a><a href="https://www.slideshare.net/gakhov">SlideShare</a><a href="https://amazon.com/author/gakhov">Amazon author page</a></p>
+    </div>
+    <div>
+      <p><b>Impressum</b>: Andrii Gakhov · Eintrachtstr. 1 · 13187 Berlin</p>
+      <p><b>Privacy</b>: this site sets no cookies and loads no third-party content.</p>
+      <p>© 2014–2026 Andrii Gakhov</p>
+    </div>
+  </footer>
+</body>
+</html>
