@@ -1,3 +1,7 @@
 /* gakhov.com: the site's accent colour (everything else is in gakhov.css, shared with the book sites). */
 :root { --accent: #9b2c2c; }
 @media (prefers-color-scheme: dark) { :root { --accent: #e58a7f; --accent-ink: #1b1110; } }
+.company { font-family: var(--serif); font-weight: 600; font-size: 1.15rem; margin: 0; }
+.role { margin-top: 0.6rem; }
+.role .title { font-weight: 700; }
+.role .meta { font-weight: 400; }
